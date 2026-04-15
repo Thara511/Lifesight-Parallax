@@ -1,0 +1,21 @@
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.venv/
+.env
+*.ipynb_checkpoints
+.DS_Store
+
+# Internal design spec — not tracked
+docs/LifeX.md
+LifeX.md
+lifex.md
+
+# Reference upstream repos (cloned alongside, not vendored). See patches/
+# for LifeX's source-level patches to these libraries.
+/CausalPy/
+/GeoLift/
+/tfcausalimpact/
