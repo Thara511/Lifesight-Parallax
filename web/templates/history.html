@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LifeX — Analysis history</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --card: #1a2332;
+      --border: #2d3a4d;
+      --text: #e8eef4;
+      --muted: #8b9cb3;
+      --accent: #4da3ff;
+      --ok: #7fd99a;
+      --warn: #ffd580;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: "SF Pro Text", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      margin: 0;
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+    .wrap { max-width: 1100px; margin: 0 auto; padding: 2.5rem 1.25rem; }
+    .topbar {
+      display: flex;
+      align-items: baseline;
+      gap: 1.5rem;
+      margin-bottom: 1.75rem;
+    }
+    h1 { font-size: 1.5rem; font-weight: 600; margin: 0; letter-spacing: -0.02em; }
+    .topbar a { color: var(--accent); font-size: 0.9rem; text-decoration: none; }
+    .topbar a:hover { text-decoration: underline; }
+    .count { color: var(--muted); font-size: 0.9rem; margin-left: auto; }
+
+    .empty {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 3rem 2rem;
+      text-align: center;
+      color: var(--muted);
+    }
+    .empty a { color: var(--accent); }
+
+    /* Search bar */
+    .search-bar {
+      margin-bottom: 1rem;
+    }
+    .search-bar input {
+      width: 100%;
+      max-width: 360px;
+      padding: 0.55rem 0.85rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0d1117;
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+
+    /* Table */
+    .tbl-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+    }
+    thead th {
+      background: #1e2d42;
+      padding: 0.65rem 0.85rem;
+      text-align: left;
+      font-weight: 600;
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      white-space: nowrap;
+      cursor: pointer;
+      user-select: none;
+    }
+    thead th:hover { color: var(--text); }
+    thead th.sorted-asc::after  { content: " ↑"; color: var(--accent); }
+    thead th.sorted-desc::after { content: " ↓"; color: var(--accent); }
+
+    tbody tr { border-top: 1px solid var(--border); }
+    tbody tr:hover { background: rgba(77,163,255,0.04); }
+    td {
+      padding: 0.7rem 0.85rem;
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+    td.wrap-cell { white-space: normal; max-width: 200px; }
+
+    .name-cell { font-weight: 500; }
+    .name-anon { color: var(--muted); font-style: italic; }
+    .tag {
+      display: inline-block;
+      background: rgba(77,163,255,0.12);
+      color: var(--accent);
+      border-radius: 4px;
+      padding: 0.1em 0.45em;
+      font-size: 0.78rem;
+      margin: 1px 2px 1px 0;
+    }
+    .lift-pos { color: var(--ok); font-weight: 600; }
+    .lift-neg { color: #f07178; font-weight: 600; }
+    .lift-na  { color: var(--muted); }
+
+    .btn-link {
+      display: inline-block;
+      padding: 0.35rem 0.7rem;
+      background: var(--accent);
+      color: #0a1628;
+      border-radius: 6px;
+      font-weight: 600;
+      font-size: 0.78rem;
+      text-decoration: none;
+    }
+    .btn-link:hover { filter: brightness(1.1); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <h1>Analysis history</h1>
+      <a href="{{ url_for('index') }}">+ New analysis</a>
+      <span class="count">{{ records|length }} run{% if records|length != 1 %}s{% endif %}</span>
+    </div>
+
+    {% if not records %}
+    <div class="empty">
+      <p style="font-size:1.1rem; margin:0 0 0.5rem;">No analyses yet.</p>
+      <p style="margin:0;"><a href="{{ url_for('index') }}">Run your first analysis →</a></p>
+    </div>
+
+    {% else %}
+
+    <div class="search-bar">
+      <input type="text" id="search" placeholder="Filter by name, state, date…" oninput="filterTable()">
+    </div>
+
+    <div class="tbl-wrap">
+      <table id="history-table">
+        <thead>
+          <tr>
+            <th onclick="sortTable(0)">Name / ID</th>
+            <th onclick="sortTable(1)">Run at</th>
+            <th onclick="sortTable(2)">File</th>
+            <th onclick="sortTable(3)">Test markets</th>
+            <th onclick="sortTable(4)">Period</th>
+            <th onclick="sortTable(5)">Spend</th>
+            <th onclick="sortTable(6)">Knobs</th>
+            <th onclick="sortTable(7)">Avg lift</th>
+            <th onclick="sortTable(8)">IA-ROAS</th>
+            <th>Panel</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in records %}
+          {% set lift = r.average_lift %}
+          <tr>
+            <!-- Name / ID -->
+            <td class="name-cell">
+              {% if r.name %}
+                {{ r.name }}
+                <div style="font-size:0.72rem; color:var(--muted); margin-top:1px;">{{ r.job_id[:8] }}</div>
+              {% else %}
+                <span class="name-anon">{{ r.job_id[:8] }}</span>
+              {% endif %}
+            </td>
+
+            <!-- Run at -->
+            <td data-sort="{{ r.created_at }}">
+              {{ r.created_at[:10] }}
+              <div style="font-size:0.78rem; color:var(--muted);">{{ r.created_at[11:16] }} UTC</div>
+            </td>
+
+            <!-- File -->
+            <td class="wrap-cell">{{ r.filename }}</td>
+
+            <!-- Test markets -->
+            <td class="wrap-cell">
+              {% for t in r.treatments %}
+                <span class="tag">{{ t }}</span>
+              {% endfor %}
+            </td>
+
+            <!-- Period -->
+            <td>{{ r.start }}<br><span style="color:var(--muted);">→ {{ r.end }}</span></td>
+
+            <!-- Spend -->
+            <td>
+              {% if r.spend is not none %}
+                ${{ "{:,.0f}".format(r.spend) }}
+              {% else %}
+                <span class="lift-na">—</span>
+              {% endif %}
+            </td>
+
+            <!-- Knobs (alpha + scm_method) -->
+            <td style="font-size:0.78rem;">
+              <div>α {{ r.alpha if r.alpha is defined and r.alpha is not none else '0.05' }}</div>
+              <div style="color:var(--muted);">{{ r.scm_method if r.scm_method else 'augsynth' }}</div>
+            </td>
+
+            <!-- Avg lift -->
+            <td>
+              {% if lift is not none %}
+                <span class="{% if lift > 0 %}lift-pos{% elif lift < 0 %}lift-neg{% else %}lift-na{% endif %}">
+                  {% if lift > 0 %}+{% endif %}{{ "%.2f%%"|format(lift * 100) }}
+                </span>
+              {% else %}
+                <span class="lift-na">—</span>
+              {% endif %}
+            </td>
+
+            <!-- IA-ROAS -->
+            <td>
+              {% if r.ia_roas is not none %}
+                <span class="lift-pos">{{ "%.2f"|format(r.ia_roas) }}×</span>
+              {% else %}
+                <span class="lift-na">—</span>
+              {% endif %}
+            </td>
+
+            <!-- Panel -->
+            <td>
+              {% if r.panel %}
+                {{ r.panel.n_states }} states<br>
+                <span style="color:var(--muted); font-size:0.78rem;">{{ r.panel.n_days }} days</span>
+              {% else %}
+                <span class="lift-na">—</span>
+              {% endif %}
+            </td>
+
+            <!-- Action -->
+            <td><a class="btn-link" href="{{ url_for('results', job_id=r.job_id) }}">View →</a></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </div>
+
+  <script>
+    // --- Sort ---
+    let sortCol = -1, sortAsc = true;
+    function sortTable(col) {
+      const table = document.getElementById("history-table");
+      const headers = table.querySelectorAll("thead th");
+      const tbody = table.querySelector("tbody");
+      const rows = Array.from(tbody.querySelectorAll("tr"));
+
+      if (sortCol === col) { sortAsc = !sortAsc; }
+      else { sortCol = col; sortAsc = true; }
+
+      headers.forEach((h, i) => {
+        h.classList.remove("sorted-asc", "sorted-desc");
+        if (i === col) h.classList.add(sortAsc ? "sorted-asc" : "sorted-desc");
+      });
+
+      rows.sort((a, b) => {
+        const cellA = a.cells[col];
+        const cellB = b.cells[col];
+        const va = (cellA.dataset.sort || cellA.innerText).trim().toLowerCase();
+        const vb = (cellB.dataset.sort || cellB.innerText).trim().toLowerCase();
+        const na = parseFloat(va.replace(/[^0-9.\-]/g, ""));
+        const nb = parseFloat(vb.replace(/[^0-9.\-]/g, ""));
+        const cmp = (!isNaN(na) && !isNaN(nb)) ? na - nb : va.localeCompare(vb);
+        return sortAsc ? cmp : -cmp;
+      });
+
+      rows.forEach(r => tbody.appendChild(r));
+    }
+
+    // --- Filter ---
+    function filterTable() {
+      const q = document.getElementById("search").value.toLowerCase();
+      const rows = document.querySelectorAll("#history-table tbody tr");
+      rows.forEach(r => {
+        r.style.display = r.innerText.toLowerCase().includes(q) ? "" : "none";
+      });
+    }
+  </script>
+</body>
+</html>

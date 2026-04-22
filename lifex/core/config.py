@@ -31,6 +31,19 @@ class ExperimentConfig:
     scm_method: Literal["augsynth", "basic_synth"] = "augsynth"
     scm_ridge_alpha: float = 1.0
     scm_fixed_effects: bool = True
+    # Augmentation penalty for augsynth: "ridge" (L2) or "elastic_net" (L1+L2)
+    scm_augment: Literal["ridge", "elastic_net"] = "elastic_net"
+    # L1 mix when scm_augment="elastic_net". Maps to glmnet's `alpha` and
+    # sklearn's `l1_ratio`. GeoLift / augsynth's `fit_prog_reg` default is
+    # alpha=1 → pure LASSO, so we default to 1.0 for GeoLift parity.
+    scm_l1_ratio: float = 1.0
+    # Inference method for SCM p-values and CIs:
+    #   "conformal" → augsynth-style conformal permutation (Chernozhukov et al. 2021)
+    #   "placebo"   → legacy donor-placebo permutation
+    scm_inference: Literal["conformal", "placebo"] = "conformal"
+    scm_conformal_ns: int = 1000    # permutation draws for p-value
+    scm_conformal_grid: int = 30    # h0 grid points for CI
+    scm_conformal_ci_ns: int = 500  # permutation draws per grid point (CI)
 
     # --- BSTS config ---
     bsts_backend: Literal["tfcausalimpact", "pycausalimpact", "causalpy"] = "tfcausalimpact"
@@ -57,7 +70,7 @@ class ExperimentConfig:
     ltv_multiplier: Optional[float] = None
 
     # --- Misc ---
-    random_seed: int = 42
+    random_seed: int = 123
 
     def resolved_controls(self, all_locations: list[str]) -> list[str]:
         """Return the control location list, resolving defaults and exclusions."""

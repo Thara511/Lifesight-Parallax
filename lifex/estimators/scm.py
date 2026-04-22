@@ -1,4 +1,32 @@
-"""Augmented Synthetic Control with conformal inference (pure-Python port)."""
+"""Augmented Synthetic Control — faithful port of the augsynth R package.
+
+Two paths, both mirroring `augsynth::single_augsynth` with `fixedeff=TRUE`:
+
+* ``augment="ridge"``  → ``progfunc="ridge"``:
+    1. Column-demean pre-period outcomes by the donor-pool mean at each
+       time period.
+    2. Simplex SCM on the demeaned series → ``syn_w``.
+    3. Closed-form ridge-augmentation weights
+       ``ridge_w = (X₁ − X_c·syn_w)ᵀ · (X_cᵀX_c + λI)⁻¹ · X_cᵀ``.
+    4. Combined weights = ``syn_w + ridge_w`` (off the simplex).
+    5. Predict counterfactual as ``mu_t + donor_c · w``.
+
+* ``augment="elastic_net"`` → ``progfunc="en"`` (GeoLift default ``model="EN"``):
+    1. ``demean_data``: subtract each unit's own **pre-period mean** from
+       both pre (X) and post (y) windows.
+    2. ``fit_prog_reg``: per post period, fit a LASSO / ElasticNet on
+       (demeaned X of control units → demeaned y of control units at that
+       post period) with **CV-tuned λ**; predict for all units → ``y0hat``
+       of shape ``(n_units, T_post)``.
+    3. Simplex SCM on demeaned pre-period → ``syn_w`` (not augmented).
+    4. Assemble full ``mhat``: pre = unit-means, post = unit-means + y0hat.
+    5. ``predict.augsynth``'s formula ``y0 = m1 + residᵀ · syn_w`` where
+       ``m1 = colMeans(mhat[treated])`` and
+       ``resid = comb[controls] − mhat[controls]``.
+
+Inference is kept as donor-placebo permutation (LifeX's existing approach),
+which is a reasonable conformal stand-in.
+"""
 from __future__ import annotations
 
 from typing import Optional
@@ -6,7 +34,7 @@ from typing import Optional
 import numpy as np
 import pandas as pd
 from scipy.optimize import minimize
-from sklearn.linear_model import Ridge
+from sklearn.linear_model import ElasticNet, ElasticNetCV, LassoCV
 
 from lifex.core.config import ExperimentConfig
 from lifex.core.data import GeoData
@@ -32,12 +60,16 @@ class SCMEstimator(BaseEstimator):
         ridge_alpha: float = 1.0,
         fixed_effects: bool = True,
         alpha: float = 0.05,
+        augment: str = "ridge",
+        l1_ratio: float = 0.5,
     ):
         super().__init__()
         self.method = method
         self.ridge_alpha = ridge_alpha
         self.fixed_effects = fixed_effects
         self.alpha = alpha
+        self.augment = augment  # "ridge" | "elastic_net"
+        self.l1_ratio = l1_ratio
         self._data: Optional[GeoData] = None
         self._config: Optional[ExperimentConfig] = None
 
@@ -65,20 +97,120 @@ class SCMEstimator(BaseEstimator):
         return w
 
     # ------------------------------------------------------------------
-    def _augment_ridge(
+    @staticmethod
+    def _demean_time(donor_pre: np.ndarray, donor_post: np.ndarray):
+        """Return per-time-period control means for pre and post windows.
+
+        Mirrors augsynth's  ``X_cent <- apply(X, 2, function(x) x - mean(x[trt==0]))``
+        — for each time period (column of the units × time layout) we
+        subtract the cross-sectional mean of donor units at that period.
+        """
+        mu_pre = donor_pre.mean(axis=1)    # shape (T0,)
+        mu_post = donor_post.mean(axis=1)  # shape (T_post,)
+        return mu_pre, mu_post
+
+    # ------------------------------------------------------------------
+    def _augsynth_ridge_weights(
         self,
-        treated_pre: np.ndarray,
-        donor_pre: np.ndarray,
-        weights: np.ndarray,
-        donor_post: np.ndarray,
+        treated_pre_c: np.ndarray,
+        donor_pre_c: np.ndarray,
+        syn_w: np.ndarray,
     ) -> np.ndarray:
-        """Compute ridge-based correction term applied to post-period CF."""
-        if self.method != "augsynth":
-            return np.zeros(donor_post.shape[0])
-        residual_pre = treated_pre - donor_pre @ weights
-        ridge = Ridge(alpha=self.ridge_alpha, fit_intercept=self.fixed_effects)
-        ridge.fit(donor_pre, residual_pre)
-        return ridge.predict(donor_post)
+        """Closed-form ridge-augmentation weights from fit_ridgeaug_inner.
+
+        ``ridge_w = (X₁ − X_c·syn_w)ᵀ · (X_cᵀX_c + λI)⁻¹ · X_cᵀ``
+
+        Note: in the R code X_c has shape (n_donors, T0) (units × time),
+        X_1 is (1, T0). Our ``donor_pre_c`` is (T0, n_donors), so we
+        transpose appropriately.
+        """
+        T0, n_donors = donor_pre_c.shape
+        X_c = donor_pre_c.T               # (n_donors, T0)
+        X_1 = treated_pre_c[None, :]      # (1, T0)
+
+        residual = (X_1.T - X_c.T @ syn_w[:, None])  # (T0, 1)
+        lam = float(self.ridge_alpha)
+        XtX = X_c.T @ X_c                             # (T0, T0)
+        # Solve (XtX + λI) Z = X_c.T  →  then ridge_w = residualᵀ · Z
+        try:
+            inv_term = np.linalg.solve(XtX + lam * np.eye(T0), X_c.T)  # (T0, n_donors)
+        except np.linalg.LinAlgError:
+            inv_term = np.linalg.lstsq(XtX + lam * np.eye(T0), X_c.T, rcond=None)[0]
+        ridge_w = (residual.T @ inv_term).ravel()     # (n_donors,)
+        return ridge_w
+
+    # ------------------------------------------------------------------
+    def _fit_prog_reg_en(
+        self,
+        X_pre_d: np.ndarray,
+        y_post_d: np.ndarray,
+        trt_mask: np.ndarray,
+    ) -> np.ndarray:
+        """Port of ``augsynth::fit_prog_reg`` with ``type="sep"``.
+
+        Fits a separate LASSO / ElasticNet per post-period time point,
+        training on control units only, and returns predictions for **all**
+        units (treated + controls).
+
+        Parameters
+        ----------
+        X_pre_d
+            Demeaned pre-period outcomes, shape ``(n_units, T0)`` — these
+            are the features for the outcome model (lagged outcomes).
+        y_post_d
+            Demeaned post-period outcomes, shape ``(n_units, T_post)`` —
+            per-period regression targets.
+        trt_mask
+            Boolean array, ``True`` for treated units.
+
+        Returns
+        -------
+        y0hat
+            Predicted post-period outcomes for every unit (on demeaned
+            scale), shape ``(n_units, T_post)``.
+
+        Notes
+        -----
+        * glmnet's ``alpha`` ↔ sklearn's ``l1_ratio`` (the L1-vs-L2 mix).
+          GeoLift calls ``augsynth::augsynth`` without passing ``alpha``,
+          so ``fit_prog_reg`` uses its default ``alpha=1`` → pure LASSO.
+          To match: set ``scm_l1_ratio=1.0`` (routes through ``LassoCV``).
+        * λ is always CV-tuned via ``lambda.min`` (equivalent to sklearn's
+          ``LassoCV`` / ``ElasticNetCV`` with default behaviour).
+        * We drop the ``poly_order`` polynomial-basis expansion used by
+          augsynth (default ``poly_order=1`` is a no-op anyway).
+        """
+        X_ctrl = X_pre_d[~trt_mask]          # (n_ctrl, T0)
+        y_ctrl_post = y_post_d[~trt_mask]    # (n_ctrl, T_post)
+        n_ctrl = X_ctrl.shape[0]
+        T_post = y_post_d.shape[1]
+        l1 = float(np.clip(self.l1_ratio, 1e-3, 1.0))
+        cv_folds = min(5, max(2, n_ctrl))
+
+        y0hat = np.zeros_like(y_post_d, dtype=float)
+        for t in range(T_post):
+            y_t = y_ctrl_post[:, t]
+            if np.allclose(y_t, y_t[0]):
+                # Degenerate target — predict constant.
+                y0hat[:, t] = y_t[0]
+                continue
+            if l1 >= 0.999:
+                model = LassoCV(
+                    cv=cv_folds, max_iter=10000, random_state=0,
+                    fit_intercept=True,
+                )
+            else:
+                model = ElasticNetCV(
+                    l1_ratio=l1, cv=cv_folds, max_iter=10000,
+                    random_state=0, fit_intercept=True,
+                )
+            try:
+                model.fit(X_ctrl, y_t)
+                y0hat[:, t] = model.predict(X_pre_d)
+            except Exception:
+                # CV can fail on tiny donor pools — fall back to mean.
+                y0hat[:, t] = float(np.mean(y_t))
+        return y0hat
 
     # ------------------------------------------------------------------
     def _scm_for_unit(
@@ -94,20 +226,154 @@ class SCMEstimator(BaseEstimator):
         donor_pre = wide.loc[pre_idx, donor_units].values.astype(float)
         donor_post = wide.loc[post_idx, donor_units].values.astype(float)
 
-        w = self._solve_scm_weights(treated_pre, donor_pre)
-        cf_pre = donor_pre @ w
-        cf_post = donor_post @ w
+        if self.method == "augsynth" and self.augment == "elastic_net":
+            return self._scm_for_unit_en(
+                treated_pre, treated_post, donor_pre, donor_post, donor_units
+            )
+        return self._scm_for_unit_ridge(
+            treated_pre, treated_post, donor_pre, donor_post, donor_units
+        )
+
+    # ------------------------------------------------------------------
+    def _scm_for_unit_ridge(
+        self,
+        treated_pre: np.ndarray,
+        treated_post: np.ndarray,
+        donor_pre: np.ndarray,
+        donor_post: np.ndarray,
+        donor_units: list[str],
+    ) -> dict:
+        """augsynth ``progfunc="ridge"`` path: time-period demean + closed-form ridge."""
+        if self.fixed_effects:
+            mu_pre, mu_post = self._demean_time(donor_pre, donor_post)
+        else:
+            mu_pre = np.zeros(donor_pre.shape[0])
+            mu_post = np.zeros(donor_post.shape[0])
+        treated_pre_c = treated_pre - mu_pre
+        donor_pre_c = donor_pre - mu_pre[:, None]
+        donor_post_c = donor_post - mu_post[:, None]
+
+        syn_w = self._solve_scm_weights(treated_pre_c, donor_pre_c)
         if self.method == "augsynth":
-            corr_post = self._augment_ridge(treated_pre, donor_pre, w, donor_post)
-            cf_post = cf_post + corr_post
+            aug_w = self._augsynth_ridge_weights(treated_pre_c, donor_pre_c, syn_w)
+        else:
+            aug_w = np.zeros_like(syn_w)
+        weights = syn_w + aug_w
+
+        cf_pre = mu_pre + donor_pre_c @ weights
+        cf_post = mu_post + donor_post_c @ weights
+
+        l2_imbalance = float(np.sqrt(np.sum((cf_pre - treated_pre) ** 2)))
+        uni_w = np.full(donor_pre.shape[1], 1.0 / donor_pre.shape[1])
+        uni_cf_pre = mu_pre + donor_pre_c @ uni_w
+        unif_l2 = float(np.sqrt(np.sum((uni_cf_pre - treated_pre) ** 2)))
+        scaled_l2 = l2_imbalance / unif_l2 if unif_l2 > 0 else float("nan")
 
         return {
-            "weights": w,
+            "weights": weights,
+            "syn_weights": syn_w,
+            "aug_weights": aug_w,
             "treated_pre": treated_pre,
             "treated_post": treated_post,
             "cf_pre": cf_pre,
             "cf_post": cf_post,
             "donor_units": donor_units,
+            "l2_imbalance": l2_imbalance,
+            "scaled_l2_imbalance": scaled_l2,
+            "bias_est": None,
+            "naive_improvement_pct": (1.0 - scaled_l2) * 100.0 if np.isfinite(scaled_l2) else None,
+        }
+
+    # ------------------------------------------------------------------
+    def _scm_for_unit_en(
+        self,
+        treated_pre: np.ndarray,
+        treated_post: np.ndarray,
+        donor_pre: np.ndarray,
+        donor_post: np.ndarray,
+        donor_units: list[str],
+    ) -> dict:
+        """augsynth ``progfunc="en"`` path (GeoLift ``model="EN"``).
+
+        Mirrors the R call chain
+        ``fit_augsynth_internal → demean_data → fit_augsyn_formatted →
+        fit_prog_reg + fit_synth_formatted → predict.augsynth``.
+        """
+        T0 = donor_pre.shape[0]
+        T_post = donor_post.shape[0]
+        n_donors = donor_pre.shape[1]
+        n_units = 1 + n_donors
+
+        # Stack as (n_units, T) matrices, treated at row 0.
+        X_pre = np.vstack([treated_pre[None, :], donor_pre.T])       # (n_units, T0)
+        y_post = np.vstack([treated_post[None, :], donor_post.T])    # (n_units, T_post)
+        trt_mask = np.zeros(n_units, dtype=bool)
+        trt_mask[0] = True
+
+        # ── demean_data: subtract each unit's pre-period mean ───────
+        if self.fixed_effects:
+            unit_means = X_pre.mean(axis=1, keepdims=True)           # (n_units, 1)
+        else:
+            unit_means = np.zeros((n_units, 1))
+        X_pre_d = X_pre - unit_means
+        y_post_d = y_post - unit_means
+
+        # ── fit_prog_reg (elastic net / LASSO outcome model) ────────
+        y0hat_d = self._fit_prog_reg_en(X_pre_d, y_post_d, trt_mask)   # (n_units, T_post)
+
+        # ── fit_synth_formatted: simplex SCM on demeaned pre ────────
+        treated_pre_d = X_pre_d[0]
+        donor_pre_d = X_pre_d[1:].T                                    # (T0, n_donors)
+        syn_w = self._solve_scm_weights(treated_pre_d, donor_pre_d)
+
+        # ── assemble full mhat and apply predict.augsynth formula ───
+        # mhat = demean_mhat + cbind(0_n×T0, y0hat)
+        # demean_mhat[i, :] = unit_means[i] (constant across time)
+        mhat_pre = np.broadcast_to(unit_means, (n_units, T0)).copy()
+        mhat_post = np.broadcast_to(unit_means, (n_units, T_post)).copy() + y0hat_d
+
+        # y0 = m1 + residᵀ · syn_w ; m1 = mhat[treated] (single treated unit here)
+        m1_pre = mhat_pre[0]                                           # (T0,)
+        m1_post = mhat_post[0]                                         # (T_post,)
+        resid_pre = X_pre[1:] - mhat_pre[1:]                           # (n_donors, T0)
+        resid_post = y_post[1:] - mhat_post[1:]                        # (n_donors, T_post)
+        cf_pre = m1_pre + resid_pre.T @ syn_w
+        cf_post = m1_post + resid_post.T @ syn_w
+
+        # ── diagnostics ─────────────────────────────────────────────
+        # scaled_l2_imbalance uses the *simplex* SCM residual on demeaned
+        # pre (same as augsynth's fit_synth_formatted output).
+        l2_imbalance = float(np.sqrt(np.sum(
+            (donor_pre_d @ syn_w - treated_pre_d) ** 2
+        )))
+        uni_w = np.full(n_donors, 1.0 / n_donors)
+        unif_l2 = float(np.sqrt(np.sum(
+            (donor_pre_d @ uni_w - treated_pre_d) ** 2
+        )))
+        scaled_l2 = l2_imbalance / unif_l2 if unif_l2 > 0 else float("nan")
+        naive_improvement = (1.0 - scaled_l2) * 100.0 if np.isfinite(scaled_l2) else None
+
+        # "Average Estimated Bias" (augsynth summary): mean over post
+        # periods of (m1 − mhat[ctrl]ᵀ · syn_w).
+        bias_post = m1_post - mhat_post[1:].T @ syn_w                  # (T_post,)
+        bias_est = float(np.mean(bias_post))
+
+        return {
+            "weights": syn_w,            # simplex (progfunc="en" keeps SCM weights on simplex)
+            "syn_weights": syn_w,
+            "aug_weights": np.zeros_like(syn_w),
+            "mhat_pre": mhat_pre,
+            "mhat_post": mhat_post,
+            "y0hat_post": y0hat_d,
+            "treated_pre": treated_pre,
+            "treated_post": treated_post,
+            "cf_pre": cf_pre,
+            "cf_post": cf_post,
+            "donor_units": donor_units,
+            "l2_imbalance": l2_imbalance,
+            "scaled_l2_imbalance": scaled_l2,
+            "bias_est": bias_est,
+            "naive_improvement_pct": naive_improvement,
         }
 
     # ------------------------------------------------------------------
@@ -131,6 +397,128 @@ class SCMEstimator(BaseEstimator):
             except Exception:
                 continue
         return placebo_avg_effects
+
+    # ==================================================================
+    # Conformal inference (port of augsynth::compute_permute_pval /
+    # compute_permute_ci — Chernozhukov, Wüthrich & Zhu 2021).
+    # ==================================================================
+    def _refit_residuals_conformal(
+        self, treated_full: np.ndarray, donor_full: np.ndarray
+    ) -> np.ndarray:
+        """Refit SCM treating the entire window as pre-period.
+
+        Under H0: ATT=h0, the treated post outcomes (with h0 subtracted) are
+        exchangeable with the pre-period. Augsynth refits the ASCM on this
+        extended window; under the null refit the EN outcome model sees a
+        dummy-constant target and collapses to a constant prediction, so
+        for both ridge and EN augmentation paths the conformal refit
+        reduces to simplex SCM (+ ridge augmentation if enabled).
+
+        Returns treated-unit residuals over the full window.
+        """
+        if self.fixed_effects:
+            mu_t = donor_full.mean(axis=1)
+            treated_c = treated_full - mu_t
+            donor_c = donor_full - mu_t[:, None]
+        else:
+            mu_t = np.zeros(len(treated_full))
+            treated_c = treated_full
+            donor_c = donor_full
+
+        syn_w = self._solve_scm_weights(treated_c, donor_c)
+        if self.method == "augsynth" and self.augment == "ridge":
+            aug_w = self._augsynth_ridge_weights(treated_c, donor_c, syn_w)
+            weights = syn_w + aug_w
+        else:
+            weights = syn_w
+        cf_full = mu_t + donor_c @ weights
+        return treated_full - cf_full
+
+    @staticmethod
+    def _conformal_stat(x: np.ndarray, q: float = 1.0) -> float:
+        """Augsynth's default test stat: ``(Σ|x|^q / √n)^(1/q)`` — for q=1
+        this is ``mean(|x|) × √n / n × √n = mean(|x|)`` (up to scale).
+        """
+        return float((np.sum(np.abs(x) ** q) / np.sqrt(len(x))) ** (1.0 / q))
+
+    def _conformal_pvalue(
+        self,
+        treated_pre: np.ndarray,
+        treated_post: np.ndarray,
+        donor_pre: np.ndarray,
+        donor_post: np.ndarray,
+        h0: float = 0.0,
+        ns: int = 1000,
+        q: float = 1.0,
+        seed: int = 0,
+    ) -> float:
+        """Conformal p-value for H0: avg ATT = h0.
+
+        Mirrors ``augsynth::compute_permute_pval`` with ``type="iid"``:
+        subtract h0 from treated post, refit ASCM on the full window,
+        compute treated residuals, compare post-residual test stat to ns
+        iid-permuted null draws over the full residual vector.
+        """
+        T0 = len(treated_pre)
+        T_post = len(treated_post)
+        treated_full = np.concatenate([treated_pre, treated_post - h0])
+        donor_full = np.vstack([donor_pre, donor_post])
+
+        resids = self._refit_residuals_conformal(treated_full, donor_full)
+        obs_stat = self._conformal_stat(resids[T0:], q=q)
+
+        rng = np.random.default_rng(seed)
+        test_stats = np.empty(ns, dtype=float)
+        for i in range(ns):
+            perm = rng.permutation(resids)
+            test_stats[i] = self._conformal_stat(perm[T0:T0 + T_post], q=q)
+
+        # augsynth: mean(stat_func(obs) <= test_stats)
+        return float(np.mean(obs_stat <= test_stats))
+
+    def _conformal_ci(
+        self,
+        treated_pre: np.ndarray,
+        treated_post: np.ndarray,
+        donor_pre: np.ndarray,
+        donor_post: np.ndarray,
+        avg_eff: float,
+        alpha: float,
+        grid_size: int = 30,
+        ns: int = 500,
+        q: float = 1.0,
+        seed: int = 0,
+    ) -> tuple[float, float]:
+        """Invert the conformal test over a grid of h0 values to form a CI
+        for the **average** ATT. Grid is centred on the point estimate
+        ``avg_eff`` and spans ±2·σ_post (σ_post = RMS of pointwise effect).
+
+        Returns ``(lower, upper)`` on the average-ATT scale. Callers can
+        scale up to absolute / relative CIs.
+        """
+        # Augsynth: post_sd = sqrt(mean(post_att^2)) where post_att is
+        # the ATT series. We approximate with pointwise-effect RMS from
+        # the caller's fit; here we reconstruct via avg_eff magnitude +
+        # post-period variability to avoid depending on the pointwise vec.
+        # Using |avg_eff| + stdev(treated_post) as a robust scale.
+        scale = max(abs(avg_eff), float(np.std(treated_post, ddof=0)), 1e-8)
+        span = 3.0 * scale
+        # Grid is wider than augsynth's ±2σ (we use ±3σ) so it's more
+        # likely to straddle the true acceptance region even when the
+        # point estimate is atypical.
+        grid = np.linspace(avg_eff - span, avg_eff + span, grid_size)
+
+        kept: list[float] = []
+        for h0 in grid:
+            p = self._conformal_pvalue(
+                treated_pre, treated_post, donor_pre, donor_post,
+                h0=float(h0), ns=ns, q=q, seed=seed,
+            )
+            if p >= alpha:
+                kept.append(float(h0))
+        if not kept:
+            return (avg_eff, avg_eff)
+        return (min(kept), max(kept))
 
     # ------------------------------------------------------------------
     def fit(self, data: GeoData, config: ExperimentConfig) -> "SCMEstimator":
@@ -210,27 +598,77 @@ class SCMEstimator(BaseEstimator):
         baseline = float(np.mean(treated_pre)) if treated_pre.mean() else 1.0
         rel = float(avg_eff / baseline) if baseline else float("nan")
 
-        # Conformal/placebo inference
-        placebos = self._placebo_effects(wide, donors, pre_idx, post_idx)
-        if placebos:
-            placebos_arr = np.array(placebos)
-            # two-sided p-value
-            p_value = float((np.sum(np.abs(placebos_arr) >= abs(avg_eff)) + 1) /
-                            (len(placebos_arr) + 1))
-            ci_lo_avg = float(np.quantile(placebos_arr, self.alpha / 2))
-            ci_hi_avg = float(np.quantile(placebos_arr, 1 - self.alpha / 2))
-            # CI on absolute (approx: scale by length of post window)
-            n_post = len(treated_post)
-            ci_lower_abs = (avg_eff - (ci_hi_avg - placebos_arr.mean())) * n_post
-            ci_upper_abs = (avg_eff - (ci_lo_avg - placebos_arr.mean())) * n_post
-            rel_lo = (avg_eff - (ci_hi_avg - placebos_arr.mean())) / baseline if baseline else float("nan")
-            rel_hi = (avg_eff - (ci_lo_avg - placebos_arr.mean())) / baseline if baseline else float("nan")
-        else:
-            p_value = float("nan")
-            ci_lower_abs = absolute
-            ci_upper_abs = absolute
-            rel_lo = rel
-            rel_hi = rel
+        # ── Inference ────────────────────────────────────────────────
+        inference_mode = getattr(self._config, "scm_inference", "conformal")
+        n_post = len(treated_post)
+        seed = getattr(self._config, "random_seed", 0)
+        inference_method = inference_mode
+
+        if inference_mode == "conformal":
+            donor_pre = wide.loc[pre_idx, donors].values.astype(float)
+            donor_post = wide.loc[post_idx, donors].values.astype(float)
+
+            ns = int(getattr(self._config, "scm_conformal_ns", 1000))
+            grid_size = int(getattr(self._config, "scm_conformal_grid", 30))
+            ci_ns = int(getattr(self._config, "scm_conformal_ci_ns", 500))
+
+            # For the aggregate, treated_pre/post are SUMS across treated
+            # markets (LifeX convention for absolute-scale reporting). The
+            # donor pool is per-market, so a simplex-SCM refit can't match
+            # the summed magnitude (∑w=1 forces donor-scale CF). Do the
+            # conformal refit on the per-market MEAN scale and rescale the
+            # resulting CI back up — this mirrors augsynth's use of
+            # ``colMeans(treated)`` in ``single_augsynth``.
+            n_trt = max(len(self._config.treatment_locations), 1) if is_aggregate else 1
+            trt_pre_inf = treated_pre / n_trt
+            trt_post_inf = treated_post / n_trt
+            avg_eff_inf = avg_eff / n_trt
+            baseline_inf = baseline / n_trt if n_trt else baseline
+
+            try:
+                p_value = self._conformal_pvalue(
+                    trt_pre_inf, trt_post_inf, donor_pre, donor_post,
+                    h0=0.0, ns=ns, q=1.0, seed=seed,
+                )
+                ci_lo_per, ci_hi_per = self._conformal_ci(
+                    trt_pre_inf, trt_post_inf, donor_pre, donor_post,
+                    avg_eff=avg_eff_inf, alpha=self.alpha,
+                    grid_size=grid_size, ns=ci_ns, q=1.0, seed=seed,
+                )
+                # Rescale CI back to reporting scale (sum for aggregate).
+                ci_lo_avg = ci_lo_per * n_trt
+                ci_hi_avg = ci_hi_per * n_trt
+                ci_lower_abs = ci_lo_avg * n_post
+                ci_upper_abs = ci_hi_avg * n_post
+                rel_lo = ci_lo_avg / baseline if baseline else float("nan")
+                rel_hi = ci_hi_avg / baseline if baseline else float("nan")
+            except Exception:
+                # Fall through to placebo if conformal refit fails.
+                inference_method = "placebo_fallback"
+                p_value = float("nan")
+                ci_lower_abs = absolute
+                ci_upper_abs = absolute
+                rel_lo = rel
+                rel_hi = rel
+
+        if inference_mode != "conformal" or inference_method == "placebo_fallback":
+            placebos = self._placebo_effects(wide, donors, pre_idx, post_idx)
+            if placebos:
+                placebos_arr = np.array(placebos)
+                p_value = float((np.sum(np.abs(placebos_arr) >= abs(avg_eff)) + 1) /
+                                (len(placebos_arr) + 1))
+                ci_lo_avg = float(np.quantile(placebos_arr, self.alpha / 2))
+                ci_hi_avg = float(np.quantile(placebos_arr, 1 - self.alpha / 2))
+                ci_lower_abs = (avg_eff - (ci_hi_avg - placebos_arr.mean())) * n_post
+                ci_upper_abs = (avg_eff - (ci_lo_avg - placebos_arr.mean())) * n_post
+                rel_lo = (avg_eff - (ci_hi_avg - placebos_arr.mean())) / baseline if baseline else float("nan")
+                rel_hi = (avg_eff - (ci_lo_avg - placebos_arr.mean())) / baseline if baseline else float("nan")
+            else:
+                p_value = float("nan")
+                ci_lower_abs = absolute
+                ci_upper_abs = absolute
+                rel_lo = rel
+                rel_hi = rel
 
         observed_full = pd.Series(
             np.concatenate([treated_pre, treated_post]),
@@ -262,5 +700,15 @@ class SCMEstimator(BaseEstimator):
             predicted=predicted_full,
             pointwise_effect=pointwise_full,
             cumulative_effect=pointwise_full.loc[post_idx].cumsum(),
-            extras={"weights": fit.get("weights", None), "is_aggregate": is_aggregate},
+            extras={
+                "weights": fit.get("weights", None),
+                "syn_weights": fit.get("syn_weights", None),
+                "aug_weights": fit.get("aug_weights", None),
+                "l2_imbalance": fit.get("l2_imbalance", None),
+                "scaled_l2_imbalance": fit.get("scaled_l2_imbalance", None),
+                "bias_est": fit.get("bias_est", None),
+                "naive_improvement_pct": fit.get("naive_improvement_pct", None),
+                "inference_method": inference_method,
+                "is_aggregate": is_aggregate,
+            },
         )

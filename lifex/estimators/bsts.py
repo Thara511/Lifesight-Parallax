@@ -136,7 +136,7 @@ class BSTSEstimator(BaseEstimator):
 
         # Posterior probability the effect is positive — approximate via Normal
         # using bootstrap of pointwise_post.
-        rng = np.random.default_rng(42)
+        rng = np.random.default_rng(self._config.random_seed if self._config is not None else 123)
         boot = np.array([
             np.mean(rng.choice(pointwise_post, size=len(pointwise_post), replace=True))
             for _ in range(1000)

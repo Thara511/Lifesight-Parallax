@@ -17,3 +17,8 @@ docs/
 /CausalPy/
 /GeoLift/
 /tfcausalimpact/
+
+# Local Flask uploads, generated reports, and run history
+web/uploads/
+web/results/
+web/history.json

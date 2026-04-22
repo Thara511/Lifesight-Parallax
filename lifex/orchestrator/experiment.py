@@ -33,6 +33,8 @@ class LifeXExperiment:
                 ridge_alpha=cfg.scm_ridge_alpha,
                 fixed_effects=cfg.scm_fixed_effects,
                 alpha=cfg.alpha,
+                augment=cfg.scm_augment,
+                l1_ratio=cfg.scm_l1_ratio,
             ).fit(self.data, cfg)
             try:
                 estimates.extend(self._scm.estimate())

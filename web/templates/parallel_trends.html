@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LifeX — Parallel Trends Diagnostic</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --card: #1a2332;
+      --card2: #1e2d42;
+      --border: #2d3a4d;
+      --text: #e8eef4;
+      --muted: #8b9cb3;
+      --accent: #4da3ff;
+      --ok: #10b981;
+      --warn: #f59e0b;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "SF Pro Text", "Inter", system-ui, -apple-system, sans-serif;
+      background: var(--bg); color: var(--text); min-height: 100vh; line-height: 1.6;
+    }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+
+    .nav { display: flex; gap: 1.5rem; margin-bottom: 1.5rem; font-size: 0.9rem; }
+    .nav a { color: var(--accent); text-decoration: none; }
+    .nav a:hover { text-decoration: underline; }
+
+    /* ── Header ── */
+    header {
+      background: linear-gradient(135deg, #1a2332, #0f1419);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 2.5rem 2rem;
+      margin-bottom: 2rem;
+    }
+    .kicker {
+      color: var(--accent); font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.1em; font-size: 0.75rem; display: block; margin-bottom: 0.5rem;
+    }
+    header h1 { font-size: 1.9rem; font-weight: 700; letter-spacing: -0.025em; }
+    header .meta-line { color: var(--muted); margin-top: 0.5rem; font-size: 0.95rem; }
+
+    /* ── Summary explainer ── */
+    .summary-box {
+      background: rgba(77,163,255,0.06);
+      border-left: 4px solid var(--accent);
+      padding: 1.25rem 1.5rem;
+      border-radius: 0 8px 8px 0;
+      margin-bottom: 2rem;
+      font-size: 0.92rem;
+    }
+    .summary-box h3 { font-size: 1rem; margin-bottom: 0.5rem; color: var(--text); }
+    .summary-box b { color: var(--text); }
+    code {
+      background: #0d1117; padding: 0.1em 0.4em;
+      border-radius: 4px; font-size: 0.87em;
+    }
+
+    /* ── Metric grid ── */
+    .metric-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 1rem;
+      margin-bottom: 2rem;
+    }
+    .metric-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem;
+      text-align: center;
+    }
+    .metric-label {
+      font-size: 0.72rem; color: var(--muted);
+      font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em;
+      display: block; margin-bottom: 0.4rem;
+    }
+    .metric-value { font-size: 1.85rem; font-weight: 700; display: block; }
+    .v-pass { color: var(--ok); }
+    .v-fail { color: var(--err); }
+    .v-unknown { color: var(--muted); }
+
+    /* ── Cards ── */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.75rem 2rem;
+      margin-bottom: 1.5rem;
+    }
+    .card h2 {
+      font-size: 1.2rem;
+      color: var(--text);
+      margin-bottom: 1.25rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 2px solid var(--card2);
+    }
+    .card img {
+      width: 100%;
+      border-radius: 10px;
+      margin: 1rem 0;
+      border: 1px solid var(--border);
+      display: block;
+    }
+
+    /* ── Callouts ── */
+    .callout {
+      padding: 1rem 1.25rem;
+      border-radius: 8px;
+      margin: 1rem 0;
+      font-size: 0.9rem;
+    }
+    .callout b { color: var(--text); }
+    .callout-warning { background: rgba(245,158,11,0.08); border: 1px solid rgba(245,158,11,0.3); color: #fcd34d; }
+    .callout-success { background: rgba(16,185,129,0.08); border: 1px solid rgba(16,185,129,0.3); color: #6ee7b7; }
+    .callout-danger  { background: rgba(239,68,68,0.08);  border: 1px solid rgba(239,68,68,0.3);  color: #fca5a5; }
+    .callout-info    { background: rgba(77,163,255,0.08); border: 1px solid rgba(77,163,255,0.3); color: #93c5fd; }
+
+    /* ── Table ── */
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    thead th {
+      background: var(--card2);
+      padding: 0.75rem 1rem;
+      text-align: left;
+      font-weight: 700;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      border-bottom: 2px solid var(--border);
+    }
+    tbody td { padding: 0.7rem 1rem; border-bottom: 1px solid var(--card2); }
+    tbody tr:hover { background: rgba(77,163,255,0.03); }
+    .status-pass { color: var(--ok); font-weight: 700; }
+    .status-fail { color: var(--err); font-weight: 700; }
+    .status-na   { color: var(--muted); }
+
+    .badge {
+      display: inline-block;
+      padding: 0.22rem 0.7rem;
+      border-radius: 9999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+    .badge-pass { background: var(--ok);   color: #0a1628; }
+    .badge-fail { background: var(--err);  color: white; }
+
+    .legend { font-size: 0.82rem; color: var(--muted); margin-top: 0.5rem; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+
+    <div class="nav">
+      <a href="{{ url_for('results', job_id=job_id) }}">← Back to results</a>
+      <a href="{{ url_for('index') }}">New analysis</a>
+      <a href="{{ url_for('history') }}">History</a>
+    </div>
+
+    {% set cfg = meta.payload.config %}
+    {% set alpha_used = pt.alpha or 0.05 %}
+    {% set verdict = pt.verdict %}
+
+    <!-- Header -->
+    <header>
+      <span class="kicker">Statistical Compliance Report</span>
+      <h1>DiD Parallel Trends Diagnostic</h1>
+      <p class="meta-line">
+        Test markets:
+        {% for t in cfg.treatment_locations %}<code>{{ t }}</code>{% if not loop.last %}, {% endif %}{% endfor %}
+        &nbsp;·&nbsp; Test period: {{ cfg.treatment_start_time }} → {{ cfg.treatment_end_time }}
+        &nbsp;·&nbsp; Pre-window: {{ pt.pre_start }} → {{ pt.pre_end }}
+      </p>
+    </header>
+
+    <!-- What is this? -->
+    <div class="summary-box">
+      <h3>What is this test?</h3>
+      <p>
+        Difference-in-Differences (DiD) relies on the <b>Parallel Trends Assumption</b>:
+        without treatment, the gap between treated and control groups should stay constant over time.
+        This diagnostic runs a <b>placebo test</b> on your pre-treatment data only — we split the pre-period
+        in half at <code>{{ pt.split_date }}</code>, pretend the second half is a "treatment", and check for statistical
+        divergence. A <b>p-value &lt; {{ alpha_used }}</b> indicates the two groups were already diverging before
+        the real treatment began, which would bias a DiD estimate.
+      </p>
+    </div>
+
+    <!-- Metric grid -->
+    <div class="metric-grid">
+      <div class="metric-card">
+        <span class="metric-label">Overall Parallel</span>
+        <span class="metric-value {% if verdict == 'PASS' %}v-pass{% elif verdict == 'FAIL' %}v-fail{% else %}v-unknown{% endif %}">
+          {{ verdict }}
+        </span>
+      </div>
+      <div class="metric-card">
+        <span class="metric-label">Aggregate p-value</span>
+        <span class="metric-value">
+          {% if pt.aggregate_p is not none %}{{ "%.4f"|format(pt.aggregate_p) }}{% else %}—{% endif %}
+        </span>
+      </div>
+      <div class="metric-card">
+        <span class="metric-label">Valid controls</span>
+        <span class="metric-value v-pass">{{ pt.n_valid }}</span>
+      </div>
+      <div class="metric-card">
+        <span class="metric-label">Failing controls</span>
+        <span class="metric-value v-fail">{{ pt.n_failing }}</span>
+      </div>
+    </div>
+
+    <!-- Section 1: Aggregate -->
+    <div class="card">
+      <h2>1. Aggregate performance (all controls pooled)</h2>
+
+      {% if verdict == 'FAIL' %}
+        <div class="callout callout-warning">
+          <b>Warning:</b> The pooled control average does <b>not</b> trend parallel to your test markets in the pre-period.
+          A simple unweighted DiD on the entire panel will yield biased lift estimates. Consider
+          using a weighted synthetic control, or trimming to the valid controls listed below.
+        </div>
+      {% elif verdict == 'PASS' %}
+        <div class="callout callout-success">
+          <b>Good:</b> The pooled control average trends in parallel with your test markets across the pre-period
+          (p = {{ "%.4f"|format(pt.aggregate_p) }} ≥ {{ alpha_used }}). A standard pooled DiD is defensible.
+        </div>
+      {% else %}
+        <div class="callout callout-info">
+          Unable to compute an aggregate placebo p-value for this run.
+        </div>
+      {% endif %}
+
+      {% if pt.plots.aggregate %}
+        <img src="{{ pt.plots.aggregate }}" alt="Aggregate pre-period trend">
+      {% endif %}
+    </div>
+
+    <!-- Section 2: Best control -->
+    {% if pt.plots.best_market %}
+    <div class="card">
+      <h2>2. Optimal control market · {{ pt.plots.best_market }}</h2>
+      <div class="callout callout-success">
+        <b>Best available control:</b> <code>{{ pt.plots.best_market }}</code> shows the cleanest parallel-trends match
+        with your test markets across the pre-period.
+      </div>
+      {% if pt.plots.best_control %}
+        <img src="{{ pt.plots.best_control }}" alt="Best control trend">
+      {% endif %}
+    </div>
+    {% endif %}
+
+    <!-- Section 3: Worst control -->
+    {% if pt.plots.worst_market and pt.plots.worst_market != pt.plots.best_market %}
+    <div class="card">
+      <h2>3. Divergent control example · {{ pt.plots.worst_market }}</h2>
+      <div class="callout callout-danger">
+        <b>Likely biasing the pooled DiD:</b> <code>{{ pt.plots.worst_market }}</code> shows significant pre-period
+        divergence from your test markets. Consider excluding it from controls.
+      </div>
+      {% if pt.plots.worst_control %}
+        <img src="{{ pt.plots.worst_control }}" alt="Worst control trend">
+      {% endif %}
+    </div>
+    {% endif %}
+
+    <!-- Full matrix -->
+    <div class="card">
+      <h2>Full control-market diagnostic matrix</h2>
+      <p style="color:var(--muted); font-size:0.88rem; margin-bottom:0.75rem;">
+        One row per candidate control. Sorted by placebo p-value (highest = most parallel).
+        Markets with <b>p ≥ {{ alpha_used }}</b> pass the assumption; markets with <b>p &lt; {{ alpha_used }}</b>
+        were already diverging from your test markets before treatment began.
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>Control market</th>
+            <th>Placebo p-value</th>
+            <th style="text-align:right;">Assumption status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in pt.per_market %}
+          <tr>
+            <td style="font-weight:600;">{{ r.market }}</td>
+            <td>
+              {% if r.p_value is not none %}
+                {{ "%.6f"|format(r.p_value) }}
+              {% else %}
+                <span class="status-na">—</span>
+              {% endif %}
+            </td>
+            <td style="text-align:right;">
+              {% if r.status == 'PASSED' %}
+                <span class="badge badge-pass">PASSED</span>
+              {% elif r.status == 'FAILED' %}
+                <span class="badge badge-fail">FAILED</span>
+              {% else %}
+                <span class="status-na">—</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <p class="legend">
+        PASSED = pre-period trends are statistically indistinguishable between treated and that single control.
+        FAILED = pre-period trends diverge significantly; including this market as a control will bias your DiD.
+      </p>
+    </div>
+
+  </div>
+</body>
+</html>
