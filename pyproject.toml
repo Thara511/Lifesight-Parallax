@@ -36,7 +36,8 @@ dependencies = [
 bsts = ["tfcausalimpact>=0.0.14"]
 bayesian = ["pymc>=5.10", "arviz>=0.17", "causalpy>=0.4"]
 plotly = ["plotly>=5.15"]
-all = ["lifex[bsts,bayesian,plotly]"]
+web = ["flask>=3.0"]
+all = ["lifex[bsts,bayesian,plotly,web]"]
 dev = ["pytest>=7.0", "pytest-cov", "ruff", "mypy", "build", "twine"]
 
 [project.urls]

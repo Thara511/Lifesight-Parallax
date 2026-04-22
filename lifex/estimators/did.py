@@ -155,7 +155,8 @@ class DiDEstimator(BaseEstimator):
 
         # Bootstrap CI
         try:
-            boot_lo, boot_hi = self._bootstrap_did(panel)
+            seed = self._config.random_seed if self._config is not None else 123
+            boot_lo, boot_hi = self._bootstrap_did(panel, seed=seed)
             ci_lo = min(ci_lo, boot_lo)
             ci_hi = max(ci_hi, boot_hi)
         except Exception:

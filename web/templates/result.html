@@ -1,0 +1,651 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LifeX — Results</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --card: #1a2332;
+      --card2: #1e2d42;
+      --border: #2d3a4d;
+      --text: #e8eef4;
+      --muted: #8b9cb3;
+      --accent: #4da3ff;
+      --ok: #7fd99a;
+      --warn: #ffd580;
+      --err: #f07178;
+      --purple: #c792ea;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "SF Pro Text", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+    .wrap { max-width: 820px; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+
+    /* ── Nav ── */
+    .nav { display: flex; gap: 1.5rem; margin-bottom: 1.75rem; font-size: 0.9rem; }
+    .nav a { color: var(--accent); text-decoration: none; }
+    .nav a:hover { text-decoration: underline; }
+
+    /* ── Section headings ── */
+    .section-label {
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 0.65rem;
+    }
+
+    /* ── Card ── */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem 1.5rem;
+      margin-bottom: 1.25rem;
+    }
+
+    /* ── Experiment context bar ── */
+    .context-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem 1.5rem;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 1.5rem;
+    }
+    .context-bar strong { color: var(--text); }
+    .tag {
+      display: inline-block;
+      background: rgba(77,163,255,0.12);
+      color: var(--accent);
+      border-radius: 4px;
+      padding: 0.1em 0.45em;
+      font-size: 0.8rem;
+      margin-left: 2px;
+    }
+
+    /* ── Headline verdict ── */
+    .verdict {
+      display: flex;
+      align-items: flex-start;
+      gap: 1.5rem;
+      flex-wrap: wrap;
+    }
+    .lift-hero {
+      font-size: 3rem;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      line-height: 1;
+    }
+    .lift-hero.pos { color: var(--ok); }
+    .lift-hero.neg { color: var(--err); }
+    .lift-hero.neutral { color: var(--muted); }
+    .verdict-meta { display: flex; flex-direction: column; gap: 0.5rem; padding-top: 0.25rem; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.3rem 0.7rem;
+      border-radius: 20px;
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+    .badge-green  { background: rgba(127,217,154,0.15); color: var(--ok);    border: 1px solid rgba(127,217,154,0.3); }
+    .badge-yellow { background: rgba(255,213,128,0.15); color: var(--warn);  border: 1px solid rgba(255,213,128,0.3); }
+    .badge-red    { background: rgba(240,113,120,0.15); color: var(--err);   border: 1px solid rgba(240,113,120,0.3); }
+    .badge-blue   { background: rgba(77,163,255,0.12);  color: var(--accent);border: 1px solid rgba(77,163,255,0.25); }
+    .badge-muted  { background: rgba(139,156,179,0.12); color: var(--muted); border: 1px solid rgba(139,156,179,0.25); }
+
+    /* ── Metric KPI row ── */
+    .kpi-row { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 1.25rem; }
+    .kpi-box {
+      flex: 1 1 140px;
+      background: #0d1117;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.85rem 1rem;
+    }
+    .kpi-box .kpi-label { font-size: 0.73rem; color: var(--muted); margin-bottom: 0.25rem; }
+    .kpi-box .kpi-val   { font-size: 1.25rem; font-weight: 700; }
+    .kpi-box .kpi-sub   { font-size: 0.72rem; color: var(--muted); margin-top: 0.2rem; }
+
+    /* ── Concordance ── */
+    .concordance {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      align-items: center;
+      margin-top: 1rem;
+    }
+    .conc-label { font-size: 0.8rem; color: var(--muted); margin-right: 0.25rem; }
+
+    /* ── Method breakdown table ── */
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    thead th {
+      background: var(--card2);
+      padding: 0.55rem 0.75rem;
+      text-align: left;
+      font-size: 0.73rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    tbody td { padding: 0.65rem 0.75rem; border-top: 1px solid var(--border); vertical-align: middle; }
+    tbody tr:hover { background: rgba(77,163,255,0.03); }
+    .method-pill {
+      display: inline-block;
+      padding: 0.2em 0.6em;
+      border-radius: 4px;
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+    .pill-scm  { background: rgba(77,163,255,0.15);  color: var(--accent); }
+    .pill-bsts { background: rgba(199,146,234,0.15); color: var(--purple); }
+    .pill-did  { background: rgba(255,213,128,0.15); color: var(--warn);   }
+    .lift-pos { color: var(--ok); font-weight: 600; }
+    .lift-neg { color: var(--err); font-weight: 600; }
+    .lift-na  { color: var(--muted); }
+    .sig-yes { color: var(--ok);  font-size: 0.78rem; }
+    .sig-no  { color: var(--muted); font-size: 0.78rem; }
+    .fit-bar-wrap { display: flex; align-items: center; gap: 0.5rem; }
+    .fit-bar-bg { flex: 1; height: 5px; background: var(--border); border-radius: 3px; min-width: 50px; }
+    .fit-bar { height: 5px; border-radius: 3px; background: var(--ok); }
+    .fit-bar.warn { background: var(--warn); }
+    .fit-bar.bad  { background: var(--err);  }
+
+    /* ── Profitability ── */
+    .profit-grid { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+    .profit-box {
+      flex: 1 1 160px;
+      background: #0d1117;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.85rem 1.1rem;
+    }
+    .profit-box .p-label { font-size: 0.73rem; color: var(--muted); }
+    .profit-box .p-val   { font-size: 1.5rem; font-weight: 700; color: var(--ok); margin-top: 0.15rem; }
+    .profit-box .p-desc  { font-size: 0.72rem; color: var(--muted); margin-top: 0.2rem; }
+
+    /* ── Panel stats ── */
+    .panel-row { display: flex; flex-wrap: wrap; gap: 0.5rem 2rem; font-size: 0.85rem; color: var(--muted); }
+    .panel-row strong { color: var(--text); }
+
+    /* ── Actions ── */
+    .actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+    .btn {
+      display: inline-block;
+      padding: 0.55rem 1rem;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 0.88rem;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .btn-primary { background: var(--accent); color: #0a1628; }
+    .btn-ghost   { background: transparent; color: var(--accent); border: 1px solid var(--border); }
+    .btn:hover { filter: brightness(1.1); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+
+    <!-- Nav -->
+    <div class="nav">
+      <a href="{{ url_for('index') }}">← New analysis</a>
+      <a href="{{ url_for('history') }}">View history</a>
+    </div>
+
+    {% set p   = meta.panel %}
+    {% set ens = meta.payload.ensemble %}
+    {% set cfg = meta.payload.config %}
+    {% set estimates = meta.aggregate_estimates %}
+    {% set per_market = meta.per_market_estimates %}
+    {% set conc = ens.concordance %}
+    {% set knobs = meta.knobs or {} %}
+    {% set ci_pct = knobs.ci_level_pct or 95 %}
+    {% set alpha_used = knobs.alpha or 0.05 %}
+    {% set scm_used = knobs.scm_method or 'augsynth' %}
+
+    <!-- ── Experiment context ── -->
+    <div class="context-bar">
+      <span>
+        <strong>Test markets:</strong>
+        {% for t in cfg.treatment_locations %}
+          <span class="tag">{{ t }}</span>
+        {% endfor %}
+      </span>
+      <span><strong>Period:</strong> {{ cfg.treatment_start_time }} → {{ cfg.treatment_end_time }}</span>
+      <span><strong>KPI:</strong> {{ cfg.primary_kpi }}</span>
+      {% if cfg.spend %}
+        <span><strong>Spend:</strong> ${{ "{:,.0f}".format(cfg.spend) }}</span>
+      {% endif %}
+      <span><strong>α:</strong> {{ alpha_used }} ({{ ci_pct }}% CI)</span>
+      <span><strong>SCM:</strong> {{ scm_used }}</span>
+      <span><strong>seed:</strong> {{ knobs.random_seed or 123 }}</span>
+      <span style="margin-left:auto; font-size:0.78rem;">Job {{ job_id[:8] }}</span>
+    </div>
+
+    <!-- ── Verdict card ── -->
+    <div class="card">
+      <div class="section-label">Headline result</div>
+      <div class="verdict">
+
+        <!-- Big lift number -->
+        {% set avg = ens.average_lift %}
+        <div class="lift-hero {% if avg is not none and avg > 0 %}pos{% elif avg is not none and avg < 0 %}neg{% else %}neutral{% endif %}">
+          {% if avg is not none %}
+            {% if avg > 0 %}+{% endif %}{{ "%.1f%%"|format(avg * 100) }}
+          {% else %}—{% endif %}
+        </div>
+
+        <div class="verdict-meta">
+          <!-- Significance / concordance badge -->
+          {% if conc.all_significant and conc.sign_agreement %}
+            <span class="badge badge-green">✓ All methods agree &amp; significant</span>
+          {% elif conc.sign_agreement %}
+            <span class="badge badge-yellow">△ Methods agree in direction</span>
+          {% else %}
+            <span class="badge badge-red">✗ Methods disagree — interpret with care</span>
+          {% endif %}
+
+          <!-- CI overlap -->
+          {% if conc.ci_overlap %}
+            <span class="badge badge-blue">CI bands overlap</span>
+          {% else %}
+            <span class="badge badge-muted">CI bands do not overlap</span>
+          {% endif %}
+
+          <!-- n methods -->
+          <span class="badge badge-muted">{{ conc.n_methods }} method{% if conc.n_methods != 1 %}s{% endif %} triangulated</span>
+        </div>
+      </div>
+
+      <!-- KPI strip -->
+      <div class="kpi-row">
+        <div class="kpi-box">
+          <div class="kpi-label">Average lift</div>
+          <div class="kpi-val {% if ens.average_lift is not none and ens.average_lift > 0 %}lift-pos{% elif ens.average_lift is not none and ens.average_lift < 0 %}lift-neg{% endif %}">
+            {% if ens.average_lift is not none %}{% if ens.average_lift > 0 %}+{% endif %}{{ "%.2f%%"|format(ens.average_lift * 100) }}{% else %}—{% endif %}
+          </div>
+          <div class="kpi-sub">Mean across methods</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-label">Median lift</div>
+          <div class="kpi-val {% if ens.median_lift is not none and ens.median_lift > 0 %}lift-pos{% elif ens.median_lift is not none and ens.median_lift < 0 %}lift-neg{% endif %}">
+            {% if ens.median_lift is not none %}{% if ens.median_lift > 0 %}+{% endif %}{{ "%.2f%%"|format(ens.median_lift * 100) }}{% else %}—{% endif %}
+          </div>
+          <div class="kpi-sub">More robust to outlier methods</div>
+        </div>
+        {% if ens.ia_roas is not none %}
+        <div class="kpi-box">
+          <div class="kpi-label">IA-ROAS</div>
+          <div class="kpi-val lift-pos">{{ "%.2f"|format(ens.ia_roas) }}×</div>
+          <div class="kpi-sub">Revenue per $ spent</div>
+        </div>
+        {% endif %}
+        {% if ens.ia_ltv_cac is not none %}
+        <div class="kpi-box">
+          <div class="kpi-label">IA LTV:CAC</div>
+          <div class="kpi-val lift-pos">{{ "%.2f"|format(ens.ia_ltv_cac) }}×</div>
+          <div class="kpi-sub">After LTV multiplier</div>
+        </div>
+        {% endif %}
+      </div>
+
+      <!-- Concordance detail row -->
+      <div class="concordance">
+        <span class="conc-label">Concordance:</span>
+        {% if conc.sign_agreement %}
+          <span class="badge badge-green">Sign agreement ✓</span>
+        {% else %}
+          <span class="badge badge-red">Mixed signs ✗</span>
+        {% endif %}
+        {% if conc.ci_overlap %}
+          <span class="badge badge-green">CI overlap ✓</span>
+        {% else %}
+          <span class="badge badge-yellow">No CI overlap</span>
+        {% endif %}
+        {% if conc.all_significant %}
+          <span class="badge badge-green">All significant ✓</span>
+        {% else %}
+          <span class="badge badge-muted">Not all significant</span>
+        {% endif %}
+        {% if conc.effect_cv is defined and conc.effect_cv is not none %}
+          <span class="badge badge-muted" title="Coefficient of variation across methods">CV: {{ "%.0f%%"|format(conc.effect_cv * 100) if conc.effect_cv < 100 else ">100%" }}</span>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- ── Parallel trends diagnostic banner ── -->
+    {% set pt_summary = meta.parallel_trends_summary %}
+    {% if pt_summary %}
+      {% set pt_verdict = pt_summary.verdict %}
+      <a href="{{ url_for('parallel_trends', job_id=job_id) }}"
+         style="text-decoration:none; color:inherit; display:block;">
+        <div class="card" style="display:flex; align-items:center; justify-content:space-between; gap:1rem;
+             {% if pt_verdict == 'PASS' %}border-color:rgba(127,217,154,0.4); background:rgba(127,217,154,0.04);
+             {% elif pt_verdict == 'FAIL' %}border-color:rgba(240,113,120,0.4); background:rgba(240,113,120,0.04);
+             {% else %}border-color:var(--border);{% endif %}">
+          <div>
+            <div class="section-label" style="margin-bottom:0.3rem;">DiD parallel trends diagnostic</div>
+            <div style="font-size:0.95rem;">
+              {% if pt_verdict == 'PASS' %}
+                <span class="lift-pos" style="font-weight:700;">✓ PASS</span> —
+                treated and control markets moved in parallel in the pre-period
+                (aggregate p = {{ "%.4f"|format(pt_summary.aggregate_p) }}).
+              {% elif pt_verdict == 'FAIL' %}
+                <span class="lift-neg" style="font-weight:700;">✗ FAIL</span> —
+                pre-period trends diverged
+                (aggregate p = {{ "%.4f"|format(pt_summary.aggregate_p) }}).
+                DiD may be biased without trimming controls.
+              {% else %}
+                <span class="lift-na">Diagnostic unavailable.</span>
+              {% endif %}
+            </div>
+            <div style="font-size:0.78rem; color:var(--muted); margin-top:0.25rem;">
+              {{ pt_summary.n_valid }} valid / {{ pt_summary.n_failing }} failing of
+              {{ pt_summary.n_total_controls }} control markets
+              · click for full report
+            </div>
+          </div>
+          <div style="color:var(--accent); font-weight:600; font-size:0.88rem; white-space:nowrap;">
+            View report →
+          </div>
+        </div>
+      </a>
+    {% endif %}
+
+    <!-- ── Method breakdown ── -->
+    {% if estimates %}
+    <div class="card">
+      <div class="section-label">Estimates by method</div>
+      <table>
+        <thead>
+          <tr>
+            <th>Method</th>
+            <th>Relative lift</th>
+            <th>{{ ci_pct }}% CI</th>
+            <th>p-value</th>
+            <th>Significant?</th>
+            <th title="Mean Absolute Percentage Error on pre-period fit. Lower = better counterfactual.">Pre-fit (MAPE)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for e in estimates %}
+          {% set rel = e.relative_effect %}
+          {% set pv  = e.p_value %}
+          {% set sig = e.significant %}
+          {% set mape_val = e.pre_period_mape %}
+          <tr>
+            <!-- Method pill -->
+            <td>
+              {% set m = e.method | upper %}
+              <span class="method-pill {% if 'SCM' in m %}pill-scm{% elif 'BSTS' in m %}pill-bsts{% else %}pill-did{% endif %}">
+                {{ e.method }}
+              </span>
+            </td>
+
+            <!-- Rel effect -->
+            <td class="{% if rel > 0 %}lift-pos{% elif rel < 0 %}lift-neg{% else %}lift-na{% endif %}">
+              {% if rel is not none %}{% if rel > 0 %}+{% endif %}{{ "%.2f%%"|format(rel * 100) }}{% else %}—{% endif %}
+            </td>
+
+            <!-- CI -->
+            <td style="font-size:0.8rem; color:var(--muted); white-space:nowrap;">
+              {% if e.relative_ci_lower is not none and e.relative_ci_upper is not none %}
+                {% if e.relative_ci_lower > 0 %}+{% endif %}{{ "%.1f%%"|format(e.relative_ci_lower * 100) }}
+                to
+                {% if e.relative_ci_upper > 0 %}+{% endif %}{{ "%.1f%%"|format(e.relative_ci_upper * 100) }}
+              {% else %}—{% endif %}
+            </td>
+
+            <!-- p-value -->
+            <td>
+              {% if pv is not none %}
+                <span style="font-size:0.82rem; {% if pv < alpha_used %}color:var(--ok){% elif pv < alpha_used * 2 %}color:var(--warn){% else %}color:var(--muted){% endif %}">
+                  {{ "%.3f"|format(pv) }}
+                </span>
+              {% else %}—{% endif %}
+            </td>
+
+            <!-- Significance -->
+            <td>
+              {% if sig %}
+                <span class="sig-yes">✓ Yes</span>
+              {% else %}
+                <span class="sig-no">✗ No</span>
+              {% endif %}
+            </td>
+
+            <!-- MAPE fit bar -->
+            <td>
+              {% if mape_val is not none %}
+                {% set pct = [mape_val * 100, 100] | min %}
+                <div class="fit-bar-wrap">
+                  <div class="fit-bar-bg">
+                    <div class="fit-bar {% if mape_val > 0.15 %}bad{% elif mape_val > 0.07 %}warn{% endif %}"
+                         style="width:{{ pct }}%"></div>
+                  </div>
+                  <span style="font-size:0.78rem; color:var(--muted); min-width:40px;">
+                    {{ "%.1f%%"|format(mape_val * 100) }}
+                  </span>
+                </div>
+              {% else %}
+                <span class="lift-na">—</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+
+          <!-- ── Ensemble rows: cross-method aggregate ── -->
+          {% if estimates|length > 1 %}
+          <tr style="border-top: 2px solid var(--accent); background: rgba(77,163,255,0.04);">
+            <td>
+              <span class="method-pill" style="background: rgba(77,163,255,0.2); color: var(--accent);">
+                ⊕ Ensemble (avg)
+              </span>
+            </td>
+            <td class="{% if ens.average_lift is not none and ens.average_lift > 0 %}lift-pos{% elif ens.average_lift is not none and ens.average_lift < 0 %}lift-neg{% else %}lift-na{% endif %}" style="font-weight:700;">
+              {% if ens.average_lift is not none %}{% if ens.average_lift > 0 %}+{% endif %}{{ "%.2f%%"|format(ens.average_lift * 100) }}{% else %}—{% endif %}
+            </td>
+            <td colspan="4" style="font-size:0.78rem; color:var(--muted);">
+              Mean of method-level lifts above
+            </td>
+          </tr>
+          <tr style="background: rgba(77,163,255,0.02);">
+            <td>
+              <span class="method-pill" style="background: rgba(77,163,255,0.2); color: var(--accent);">
+                ⊕ Ensemble (median)
+              </span>
+            </td>
+            <td class="{% if ens.median_lift is not none and ens.median_lift > 0 %}lift-pos{% elif ens.median_lift is not none and ens.median_lift < 0 %}lift-neg{% else %}lift-na{% endif %}" style="font-weight:700;">
+              {% if ens.median_lift is not none %}{% if ens.median_lift > 0 %}+{% endif %}{{ "%.2f%%"|format(ens.median_lift * 100) }}{% else %}—{% endif %}
+            </td>
+            <td colspan="4" style="font-size:0.78rem; color:var(--muted);">
+              Median of method-level lifts — more robust to an outlier method
+            </td>
+          </tr>
+          {% endif %}
+        </tbody>
+      </table>
+
+      <p style="font-size:0.75rem; color:var(--muted); margin-top:0.85rem;">
+        Top rows show each method's aggregate across treated markets.
+        The highlighted ensemble rows combine all methods into a single triangulated estimate.
+        MAPE = Mean Absolute % Error on the pre-treatment counterfactual fit.
+        &lt;7% is good, &lt;15% is acceptable, above is concerning.
+      </p>
+    </div>
+    {% endif %}
+
+    <!-- ── Per-market breakdown (collapsible) ── -->
+    {% if per_market %}
+    <details class="card" style="padding: 0;">
+      <summary style="cursor:pointer; padding: 1.25rem 1.5rem; list-style:none; display:flex; justify-content:space-between; align-items:center;">
+        <span>
+          <span class="section-label" style="margin-bottom:0.2rem; display:block;">Per-market breakdown</span>
+          <span style="font-size:0.82rem; color:var(--muted);">Individual estimate per treated market · {{ per_market|length }} row{% if per_market|length != 1 %}s{% endif %}</span>
+        </span>
+        <span style="color:var(--accent); font-size:0.85rem;">▼ Expand</span>
+      </summary>
+      <div style="padding: 0 1.5rem 1.25rem;">
+        <table>
+          <thead>
+            <tr>
+              <th>Method</th>
+              <th>Market</th>
+              <th>Relative lift</th>
+              <th>{{ ci_pct }}% CI</th>
+              <th>p-value</th>
+              <th>Sig?</th>
+              <th>MAPE</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for e in per_market %}
+            {% set rel = e.relative_effect %}
+            {% set pv  = e.p_value %}
+            {% set mape_val = e.pre_period_mape %}
+            <tr>
+              <td>
+                {% set m = e.method | upper %}
+                <span class="method-pill {% if 'SCM' in m %}pill-scm{% elif 'BSTS' in m %}pill-bsts{% else %}pill-did{% endif %}">
+                  {{ e.method }}
+                </span>
+              </td>
+              <td style="font-size:0.82rem;">{{ e.treatment }}</td>
+              <td class="{% if rel > 0 %}lift-pos{% elif rel < 0 %}lift-neg{% else %}lift-na{% endif %}">
+                {% if rel is not none %}{% if rel > 0 %}+{% endif %}{{ "%.2f%%"|format(rel * 100) }}{% else %}—{% endif %}
+              </td>
+              <td style="font-size:0.78rem; color:var(--muted); white-space:nowrap;">
+                {% if e.relative_ci_lower is not none and e.relative_ci_upper is not none %}
+                  {% if e.relative_ci_lower > 0 %}+{% endif %}{{ "%.1f%%"|format(e.relative_ci_lower * 100) }}
+                  to
+                  {% if e.relative_ci_upper > 0 %}+{% endif %}{{ "%.1f%%"|format(e.relative_ci_upper * 100) }}
+                {% else %}—{% endif %}
+              </td>
+              <td>
+                {% if pv is not none %}
+                  <span style="font-size:0.8rem; {% if pv < alpha_used %}color:var(--ok){% elif pv < alpha_used * 2 %}color:var(--warn){% else %}color:var(--muted){% endif %}">
+                    {{ "%.3f"|format(pv) }}
+                  </span>
+                {% else %}—{% endif %}
+              </td>
+              <td>
+                {% if e.significant %}
+                  <span class="sig-yes">✓</span>
+                {% else %}
+                  <span class="sig-no">✗</span>
+                {% endif %}
+              </td>
+              <td style="font-size:0.78rem; color:var(--muted);">
+                {% if mape_val is not none %}{{ "%.1f%%"|format(mape_val * 100) }}{% else %}—{% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </details>
+    {% endif %}
+
+    <!-- ── Panel info ── -->
+    <div class="card">
+      <div class="section-label">Data panel</div>
+      <div class="panel-row">
+        <span><strong>{{ p.n_states }}</strong> states</span>
+        <span><strong>{{ p.n_days }}</strong> days</span>
+        <span><strong>{{ "{:,}".format(p.n_rows) }}</strong> rows</span>
+        <span>{{ p.date_min }} → {{ p.date_max }}</span>
+      </div>
+    </div>
+
+    <!-- ── GeoLift parity caveat ── -->
+    <details class="card" style="padding:0; border-color:rgba(255,213,128,0.35); background:rgba(255,213,128,0.04);">
+      <summary style="cursor:pointer; padding:1rem 1.5rem; list-style:none; display:flex; justify-content:space-between; align-items:center;">
+        <span>
+          <span style="font-size:0.85rem; font-weight:600; color:var(--warn);">
+            ⚠ Why don't these numbers match GeoLift (R)?
+          </span>
+          <span style="display:block; font-size:0.78rem; color:var(--muted); margin-top:0.15rem;">
+            Click to understand expected divergence from an R <code>GeoLift()</code> run.
+          </span>
+        </span>
+        <span style="color:var(--warn); font-size:0.82rem;">▼</span>
+      </summary>
+      <div style="padding:0 1.5rem 1.25rem; font-size:0.85rem; color:var(--text); line-height:1.65;">
+        <p style="margin-bottom:0.75rem; color:var(--muted);">
+          LifeX is a separate Python implementation, not a wrapper around R's
+          <code>GeoLift</code> / <code>augsynth</code>. Results for the same input will be
+          directionally consistent but not bit-exact. Main sources of divergence:
+        </p>
+        <table style="font-size:0.82rem;">
+          <thead>
+            <tr>
+              <th>Dimension</th>
+              <th>GeoLift (R)</th>
+              <th>LifeX (this run)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>SCM engine</td>
+              <td><code>augsynth</code> (R)</td>
+              <td>Pure-Python SLSQP + ridge (<code>{{ scm_used }}</code>)</td>
+            </tr>
+            <tr>
+              <td>Inference</td>
+              <td>Conformal grid search</td>
+              <td>Donor placebo permutation</td>
+            </tr>
+            <tr>
+              <td>Alpha / CI</td>
+              <td>Set in R call (e.g. <code>0.1</code>)</td>
+              <td><code>{{ alpha_used }}</code> ({{ ci_pct }}% CI)</td>
+            </tr>
+            <tr>
+              <td>p-value direction</td>
+              <td>Configurable (<code>stat_test</code>)</td>
+              <td>Two-sided only (not yet exposed)</td>
+            </tr>
+            <tr>
+              <td>Augmentation</td>
+              <td><code>model = "none"</code> ↔ <code>basic_synth</code></td>
+              <td>Running <code>{{ scm_used }}</code></td>
+            </tr>
+            <tr>
+              <td>Headline metric</td>
+              <td>Single SCM ATT</td>
+              <td>Ensemble of SCM + BSTS + DiD</td>
+            </tr>
+          </tbody>
+        </table>
+        <p style="margin-top:0.85rem; color:var(--muted);">
+          <strong style="color:var(--text);">Closest direct comparison:</strong>
+          the <span class="method-pill pill-scm">SCM</span> row above corresponds to GeoLift's
+          ATT. To narrow the gap, run this again with alpha matching your R call and
+          SCM method set to <code>basic_synth</code> (if your R used <code>model = "none"</code>).
+          Expect residual drift from the different p-value construction.
+        </p>
+      </div>
+    </details>
+
+    <!-- ── Actions ── -->
+    <div class="actions" style="margin-bottom:1.25rem;">
+      <a class="btn btn-primary" href="{{ url_for('download_report', job_id=job_id) }}">Download HTML report</a>
+      <a class="btn btn-ghost"   href="{{ url_for('download_json',   job_id=job_id) }}">Download JSON</a>
+    </div>
+
+  </div>
+</body>
+</html>
