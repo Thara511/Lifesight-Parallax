@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <title>Parallax — Running analysis…</title>
+  <style>
+    :root {
+      --bg: #000000; --card: #0f0f10; --border: #1f1f21;
+      --text: #ebebeb; --muted: #818181; --accent: #027b8e;
+      --ok: #12b76a; --err: #ff6467; --warn: #fbbf24;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+      background: var(--bg); color: var(--text);
+      min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 2rem 2.25rem;
+      width: 100%; max-width: 520px;
+    }
+    h1 { font-size: 1.15rem; font-weight: 600; margin-bottom: 0.4rem; letter-spacing: -0.01em; }
+    .sub { color: var(--muted); font-size: 0.85rem; margin-bottom: 1.5rem; }
+    .bar-wrap {
+      width: 100%; height: 10px;
+      background: #0f0f10; border: 1px solid var(--border);
+      border-radius: 6px; overflow: hidden;
+    }
+    .bar {
+      height: 100%; width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--ok));
+      transition: width 250ms ease-out;
+    }
+    .row {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-top: 0.85rem; font-size: 0.85rem;
+    }
+    .pct { color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; }
+    .msg { color: var(--muted); margin-top: 0.4rem; font-size: 0.85rem; min-height: 1.2em; }
+    .elapsed { color: var(--muted); font-size: 0.78rem; margin-top: 0.85rem; }
+
+    .step-list {
+      list-style: none; margin-top: 1.4rem; padding: 0;
+      display: flex; flex-direction: column; gap: 0.4rem;
+    }
+    .step-list li {
+      font-size: 0.83rem; color: var(--muted);
+      display: flex; align-items: center; gap: 0.5rem;
+    }
+    .step-list li.done { color: var(--ok); }
+    .step-list li.active { color: var(--text); font-weight: 600; }
+    .dot {
+      display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+      background: var(--border); flex-shrink: 0;
+    }
+    .step-list li.done .dot { background: var(--ok); }
+    .step-list li.active .dot {
+      background: var(--accent);
+      box-shadow: 0 0 0 4px rgba(2,123,142,0.18);
+      animation: pulse 1.2s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%,100% { box-shadow: 0 0 0 4px rgba(2,123,142,0.18); }
+      50%     { box-shadow: 0 0 0 7px rgba(2,123,142,0.05); }
+    }
+
+    .err {
+      margin-top: 1rem; padding: 0.75rem 0.95rem;
+      background: rgba(255,100,103,0.1); border: 1px solid rgba(255,100,103,0.3);
+      border-radius: 8px; color: var(--err); font-size: 0.85rem;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    .actions { margin-top: 1.25rem; display: flex; gap: 0.75rem; }
+    .btn {
+      padding: 0.5rem 0.9rem; border-radius: 8px; font-weight: 600;
+      font-size: 0.85rem; text-decoration: none; cursor: pointer;
+      display: inline-block;
+    }
+    .btn-primary { background: var(--accent); color: #ffffff; border: none; }
+    .btn-ghost { background: transparent; color: var(--accent); border: 1px solid var(--border); }
+
+    .lifesight-brand {
+      position: absolute; top: 1.25rem; left: 1.25rem;
+      opacity: 0.85; transition: opacity 120ms;
+    }
+    .lifesight-brand:hover { opacity: 1; }
+    .lifesight-brand img {
+      height: 22px; width: auto; display: block;
+      filter: brightness(0) invert(1);
+    }
+  </style>
+</head>
+<body>
+  <a href="https://lifesight.io/" target="_blank" rel="noopener" class="lifesight-brand" title="Lifesight">
+    <img src="{{ url_for('static', filename='lifesight-logo.png') }}" alt="Lifesight">
+  </a>
+  <div class="card">
+    <h1>Running Parallax triangulation</h1>
+    <div class="sub">Job <code>{{ job_id[:8] }}</code> — keep this tab open.</div>
+
+    <div class="bar-wrap"><div class="bar" id="bar"></div></div>
+    <div class="row">
+      <span id="state-label" style="color:var(--muted);">Starting…</span>
+      <span class="pct" id="pct">0%</span>
+    </div>
+    <div class="msg" id="msg"></div>
+    <div class="elapsed" id="elapsed"></div>
+
+    <ul class="step-list" id="steps">
+      <li data-min="5"><span class="dot"></span>Read CSV</li>
+      <li data-min="10"><span class="dot"></span>Balance panel</li>
+      <li data-min="20"><span class="dot"></span>Fit SCM (synthetic control)</li>
+      <li data-min="50"><span class="dot"></span>Fit BSTS (Bayesian structural TS)</li>
+      <li data-min="62"><span class="dot"></span>Fit DiD (difference-in-differences)</li>
+      <li data-min="70"><span class="dot"></span>Build report &amp; charts</li>
+      <li data-min="85"><span class="dot"></span>Parallel-trends diagnostic</li>
+      <li data-min="100"><span class="dot"></span>Done</li>
+    </ul>
+
+    <div class="err" id="err" style="display:none;"></div>
+    <div class="actions" id="actions" style="display:none;">
+      <a class="btn btn-primary" id="view-btn" href="#">View results →</a>
+      <a class="btn btn-ghost" id="edit-btn" href="{{ url_for('index') }}">Edit setup &amp; retry</a>
+      <a class="btn btn-ghost" id="new-btn" href="{{ url_for('index') }}" style="display:none;"
+         onclick="['lifex_form_state_v1','lifex_last_failed'].forEach(function(k){sessionStorage.removeItem(k)});">New analysis</a>
+    </div>
+  </div>
+
+  <script>
+    const JOB_ID = "{{ job_id }}";
+    const startedAt = Date.now();
+
+    function fmtElapsed(ms) {
+      const s = Math.round(ms / 1000);
+      if (s < 60) return s + "s";
+      return Math.floor(s/60) + "m " + (s%60) + "s";
+    }
+
+    function applyStep(pct) {
+      const items = document.querySelectorAll("#steps li");
+      let activeSet = false;
+      // Walk from highest to lowest to find current active step.
+      const arr = Array.from(items);
+      for (let i = arr.length - 1; i >= 0; i--) {
+        const min = +arr[i].dataset.min;
+        arr[i].classList.remove("active", "done");
+        if (pct >= min && !activeSet) {
+          arr[i].classList.add(min === 100 && pct >= 100 ? "done" : "active");
+          activeSet = true;
+        } else if (pct >= min) {
+          arr[i].classList.add("done");
+        }
+      }
+    }
+
+    let pollTimer = null;
+    async function poll() {
+      try {
+        const r = await fetch("/status/" + JOB_ID);
+        const j = await r.json();
+        const pct = Math.max(0, Math.min(100, j.percent || 0));
+        document.getElementById("bar").style.width = pct + "%";
+        document.getElementById("pct").textContent = pct + "%";
+        document.getElementById("msg").textContent = j.message || "";
+        document.getElementById("elapsed").textContent = "Elapsed: " + fmtElapsed(Date.now() - startedAt);
+        applyStep(pct);
+
+        const stateLabels = {
+          running: "Working…", done: "Complete", failed: "Failed",
+          unknown: "Unknown", invalid: "Invalid job",
+        };
+        document.getElementById("state-label").textContent = stateLabels[j.state] || j.state;
+
+        if (j.state === "done") {
+          clearInterval(pollTimer);
+          document.querySelectorAll("#steps li").forEach(li => {
+            li.classList.remove("active");
+            li.classList.add("done");
+          });
+          const btn = document.getElementById("view-btn");
+          btn.href = "/results/" + JOB_ID;
+          // Hide edit-retry, show new-analysis on success.
+          document.getElementById("edit-btn").style.display = "none";
+          document.getElementById("new-btn").style.display = "inline-block";
+          document.getElementById("actions").style.display = "flex";
+          setTimeout(() => { window.location.href = "/results/" + JOB_ID; }, 800);
+        } else if (j.state === "failed") {
+          clearInterval(pollTimer);
+          // Remember the failed job so the setup page can offer to reuse the
+          // CSV (browsers can't programmatically re-fill a file input).
+          try {
+            sessionStorage.setItem("lifex_last_failed", JSON.stringify({
+              job_id: JOB_ID,
+              ts: Date.now(),
+              message: j.message || "",
+            }));
+          } catch (e) {}
+          const errEl = document.getElementById("err");
+          errEl.textContent = "Analysis failed: " + (j.message || "(no message)") +
+            "\n\nClick \"Edit setup & retry\" — your inputs and uploaded CSV are kept.";
+          errEl.style.display = "block";
+          document.getElementById("bar").style.background = "var(--err)";
+          document.getElementById("view-btn").style.display = "none";
+          document.getElementById("edit-btn").style.display = "inline-block";
+          document.getElementById("new-btn").style.display = "none";
+          document.getElementById("actions").style.display = "flex";
+        }
+      } catch (e) {
+        document.getElementById("msg").textContent = "Polling error: " + e;
+      }
+    }
+    poll();
+    pollTimer = setInterval(poll, 800);
+  </script>
+</body>
+</html>

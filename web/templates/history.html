@@ -3,28 +3,31 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>LifeX — Analysis history</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <title>Parallax — Analysis history</title>
   <style>
     :root {
-      --bg: #0f1419;
-      --card: #1a2332;
-      --border: #2d3a4d;
-      --text: #e8eef4;
-      --muted: #8b9cb3;
-      --accent: #4da3ff;
-      --ok: #7fd99a;
-      --warn: #ffd580;
+      --bg: #000000;
+      --card: #0f0f10;
+      --border: #1f1f21;
+      --text: #ebebeb;
+      --muted: #818181;
+      --accent: #027b8e;
+      --ok: #12b76a;
+      --warn: #fbbf24;
     }
     * { box-sizing: border-box; }
     body {
-      font-family: "SF Pro Text", system-ui, -apple-system, sans-serif;
+      font-family: Inter, system-ui, -apple-system, sans-serif;
       background: var(--bg);
       color: var(--text);
       margin: 0;
       min-height: 100vh;
       line-height: 1.5;
     }
-    .wrap { max-width: 1100px; margin: 0 auto; padding: 2.5rem 1.25rem; }
+    .wrap { max-width: 1400px; margin: 0 auto; padding: 2.5rem 1.25rem; }
     .topbar {
       display: flex;
       align-items: baseline;
@@ -56,7 +59,7 @@
       padding: 0.55rem 0.85rem;
       border-radius: 8px;
       border: 1px solid var(--border);
-      background: #0d1117;
+      background: #0f0f10;
       color: var(--text);
       font-size: 0.9rem;
     }
@@ -73,7 +76,7 @@
       font-size: 0.85rem;
     }
     thead th {
-      background: #1e2d42;
+      background: #0a0a0f;
       padding: 0.65rem 0.85rem;
       text-align: left;
       font-weight: 600;
@@ -90,19 +93,31 @@
     thead th.sorted-desc::after { content: " ↓"; color: var(--accent); }
 
     tbody tr { border-top: 1px solid var(--border); }
-    tbody tr:hover { background: rgba(77,163,255,0.04); }
+    tbody tr:hover { background: rgba(2,123,142,0.04); }
     td {
       padding: 0.7rem 0.85rem;
       vertical-align: middle;
       white-space: nowrap;
     }
     td.wrap-cell { white-space: normal; max-width: 200px; }
+    td.file-cell { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8rem; color: var(--muted); }
+
+    /* Sticky View column — always visible, no scrolling needed */
+    th.action-col, td.action-col {
+      position: sticky;
+      right: 0;
+      background: var(--bg);
+      z-index: 2;
+      box-shadow: -8px 0 12px -8px rgba(0,0,0,0.6);
+    }
+    thead th.action-col { background: #0a0a0f; }
+    tbody tr:hover td.action-col { background: #0a0a0f; }
 
     .name-cell { font-weight: 500; }
     .name-anon { color: var(--muted); font-style: italic; }
     .tag {
       display: inline-block;
-      background: rgba(77,163,255,0.12);
+      background: rgba(2,123,142,0.12);
       color: var(--accent);
       border-radius: 4px;
       padding: 0.1em 0.45em;
@@ -110,27 +125,71 @@
       margin: 1px 2px 1px 0;
     }
     .lift-pos { color: var(--ok); font-weight: 600; }
-    .lift-neg { color: #f07178; font-weight: 600; }
+    .lift-neg { color: #ff6467; font-weight: 600; }
     .lift-na  { color: var(--muted); }
 
     .btn-link {
       display: inline-block;
       padding: 0.35rem 0.7rem;
       background: var(--accent);
-      color: #0a1628;
+      color: #ffffff;
       border-radius: 6px;
       font-weight: 600;
       font-size: 0.78rem;
       text-decoration: none;
     }
     .btn-link:hover { filter: brightness(1.1); }
+
+    .btn-delete {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 30px;
+      height: 30px;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      color: var(--muted);
+      font-size: 1rem;
+      cursor: pointer;
+      transition: background 120ms, color 120ms, border-color 120ms;
+      vertical-align: middle;
+      margin-left: 0.4rem;
+    }
+    .btn-delete:hover {
+      background: rgba(255,100,103,0.15);
+      border-color: rgba(240,113,120,0.4);
+      color: #ff6467;
+    }
+    .btn-delete.deleting {
+      opacity: 0.4;
+      pointer-events: none;
+    }
+    tbody tr.fading {
+      transition: opacity 250ms ease, transform 250ms ease;
+      opacity: 0;
+      transform: translateX(8px);
+    }
+
+    .lifesight-brand {
+      display: inline-block; margin-bottom: 1.25rem;
+      opacity: 0.85; transition: opacity 120ms;
+    }
+    .lifesight-brand:hover { opacity: 1; }
+    .lifesight-brand img {
+      height: 22px; width: auto; display: block;
+      filter: brightness(0) invert(1);
+    }
   </style>
 </head>
 <body>
   <div class="wrap">
+    <a href="https://lifesight.io/" target="_blank" rel="noopener" class="lifesight-brand" title="Lifesight">
+      <img src="{{ url_for('static', filename='lifesight-logo.png') }}" alt="Lifesight">
+    </a>
     <div class="topbar">
       <h1>Analysis history</h1>
-      <a href="{{ url_for('index') }}">+ New analysis</a>
+      <a href="{{ url_for('index') }}" onclick="['lifex_form_state_v1','lifex_last_failed'].forEach(function(k){sessionStorage.removeItem(k)});">+ New analysis</a>
       <span class="count">{{ records|length }} run{% if records|length != 1 %}s{% endif %}</span>
     </div>
 
@@ -160,12 +219,12 @@
             <th onclick="sortTable(7)">Avg lift</th>
             <th onclick="sortTable(8)">IA-ROAS</th>
             <th>Panel</th>
-            <th></th>
+            <th class="action-col"></th>
           </tr>
         </thead>
         <tbody>
           {% for r in records %}
-          {% set lift = r.average_lift %}
+          {% set lift = r.get('average_lift') %}
           <tr>
             <!-- Name / ID -->
             <td class="name-cell">
@@ -184,7 +243,7 @@
             </td>
 
             <!-- File -->
-            <td class="wrap-cell">{{ r.filename }}</td>
+            <td class="file-cell" title="{{ r.filename }}">{{ r.filename }}</td>
 
             <!-- Test markets -->
             <td class="wrap-cell">
@@ -198,17 +257,18 @@
 
             <!-- Spend -->
             <td>
-              {% if r.spend is not none %}
-                ${{ "{:,.0f}".format(r.spend) }}
+              {% set sp = r.get('spend') %}
+              {% if sp is not none %}
+                ${{ "{:,.0f}".format(sp) }}
               {% else %}
                 <span class="lift-na">—</span>
               {% endif %}
             </td>
 
-            <!-- Knobs (alpha + scm_method) -->
+            <!-- Knobs (alpha + scm method) -->
             <td style="font-size:0.78rem;">
-              <div>α {{ r.alpha if r.alpha is defined and r.alpha is not none else '0.05' }}</div>
-              <div style="color:var(--muted);">{{ r.scm_method if r.scm_method else 'augsynth' }}</div>
+              <div>α {{ r.get('alpha') or '0.05' }}</div>
+              <div style="color:var(--muted);">{{ r.get('scm_augment') or r.get('scm_method') or 'ridge' }}</div>
             </td>
 
             <!-- Avg lift -->
@@ -224,8 +284,9 @@
 
             <!-- IA-ROAS -->
             <td>
-              {% if r.ia_roas is not none %}
-                <span class="lift-pos">{{ "%.2f"|format(r.ia_roas) }}×</span>
+              {% set ir = r.get('ia_roas') %}
+              {% if ir is not none %}
+                <span class="lift-pos">{{ "%.2f"|format(ir) }}×</span>
               {% else %}
                 <span class="lift-na">—</span>
               {% endif %}
@@ -242,7 +303,19 @@
             </td>
 
             <!-- Action -->
-            <td><a class="btn-link" href="{{ url_for('results', job_id=r.job_id) }}">View →</a></td>
+            <td class="action-col" style="white-space:nowrap;">
+              <a class="btn-link" href="{{ url_for('results', job_id=r.job_id) }}">View →</a>
+              <button class="btn-delete" title="Delete this entry"
+                      onclick="deleteEntry(this, '{{ r.job_id }}')">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none"
+                     stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="3 6 5 6 21 6"/>
+                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+                  <path d="M10 11v6M14 11v6"/>
+                  <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+                </svg>
+              </button>
+            </td>
           </tr>
           {% endfor %}
         </tbody>
@@ -252,6 +325,29 @@
   </div>
 
   <script>
+    // --- Delete ---
+    async function deleteEntry(btn, jobId) {
+      if (!confirm('Remove this entry from history?')) return;
+      btn.classList.add('deleting');
+      try {
+        const resp = await fetch('/history/' + jobId + '/delete', { method: 'POST' });
+        const data = await resp.json();
+        if (!data.ok) { alert('Delete failed: ' + (data.error || 'unknown error')); btn.classList.remove('deleting'); return; }
+        const row = btn.closest('tr');
+        row.classList.add('fading');
+        setTimeout(() => {
+          row.remove();
+          const remaining = document.querySelectorAll('#history-table tbody tr').length;
+          document.querySelector('.count').textContent =
+            remaining + ' run' + (remaining !== 1 ? 's' : '');
+          if (remaining === 0) location.reload(); // show empty state
+        }, 260);
+      } catch (e) {
+        alert('Network error: ' + e);
+        btn.classList.remove('deleting');
+      }
+    }
+
     // --- Sort ---
     let sortCol = -1, sortAsc = true;
     function sortTable(col) {

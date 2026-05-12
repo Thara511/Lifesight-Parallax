@@ -3,45 +3,169 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>LifeX — Geo experiment analysis</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <title>Parallax — Geo experiment analysis</title>
   <style>
     :root {
-      --bg: #0f1419;
-      --card: #1a2332;
-      --border: #2d3a4d;
-      --text: #e8eef4;
-      --muted: #8b9cb3;
-      --accent: #4da3ff;
-      --error: #f07178;
+      --bg: #000000;
+      --card: #0f0f10;
+      --border: #1f1f21;
+      --text: #ebebeb;
+      --muted: #818181;
+      --accent: #027b8e;
+      --error: #ff6467;
     }
     * { box-sizing: border-box; }
     body {
-      font-family: "SF Pro Text", system-ui, -apple-system, sans-serif;
+      font-family: Inter, system-ui, -apple-system, sans-serif;
       background: var(--bg);
       color: var(--text);
       margin: 0;
       min-height: 100vh;
       line-height: 1.5;
     }
-    .wrap { max-width: 560px; margin: 0 auto; padding: 2.5rem 1.25rem; }
-    h1 { font-size: 1.5rem; font-weight: 600; margin: 0 0 0.25rem; letter-spacing: -0.02em; }
-    .sub { color: var(--muted); font-size: 0.9rem; margin-bottom: 1.75rem; }
+    .wrap { max-width: 760px; margin: 0 auto; padding: 2.25rem 1.5rem 4rem; }
+    h1 { font-size: 1.75rem; font-weight: 600; margin: 0 0 0.3rem; letter-spacing: -0.025em; line-height: 1.2; }
+    .sub { color: var(--muted); font-size: 0.95rem; margin-bottom: 2rem; }
     .card {
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 12px;
+      border-radius: 14px;
       padding: 1.5rem;
     }
-    label { display: block; font-size: 0.8rem; color: var(--muted); margin: 1rem 0 0.35rem; }
+    label { display: block; font-size: 0.8rem; color: var(--muted); margin: 1rem 0 0.35rem; font-weight: 500; }
     label:first-of-type { margin-top: 0; }
-    input[type="text"], input[type="file"], textarea {
+    input[type="text"], input[type="file"], input[type="date"], textarea, select {
       width: 100%;
-      padding: 0.6rem 0.75rem;
+      padding: 0.65rem 0.8rem;
       border-radius: 8px;
       border: 1px solid var(--border);
-      background: #0d1117;
+      background: #0f0f10;
       color: var(--text);
-      font-size: 0.95rem;
+      font-size: 0.92rem;
+      font-family: inherit;
+      transition: border-color 120ms, box-shadow 120ms;
+    }
+    input[type="text"]:focus, input[type="date"]:focus, textarea:focus, select:focus {
+      outline: none; border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(2,123,142,0.15);
+    }
+
+    /* ── Section card (numbered, app-like) ──────────────────────── */
+    .section {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      margin-bottom: 1rem;
+      overflow: visible;
+    }
+    .section-header {
+      display: flex; align-items: flex-start; gap: 0.85rem;
+      padding: 1.15rem 1.5rem 0.85rem;
+    }
+    .section-num {
+      flex-shrink: 0; width: 26px; height: 26px;
+      background: rgba(2,123,142,0.14); color: var(--accent);
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 0.74rem; font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      margin-top: 1px;
+    }
+    .section-title-wrap { flex: 1; min-width: 0; }
+    .section-title {
+      font-size: 1rem; font-weight: 600; color: var(--text);
+      letter-spacing: -0.01em;
+    }
+    .section-sub {
+      font-size: 0.81rem; color: var(--muted);
+      margin-top: 0.2rem; font-weight: 400; line-height: 1.45;
+    }
+    .section-body { padding: 0.4rem 1.5rem 1.4rem; }
+    .section-body > label:first-child { margin-top: 0.5rem; }
+    /* Collapsible section chevron rotates on open */
+    details.section > summary { transition: padding 120ms; }
+    details.section > summary > span:last-child {
+      display: inline-block; transition: transform 180ms;
+    }
+    details.section[open] > summary > span:last-child { transform: rotate(180deg); }
+    details.section > summary::-webkit-details-marker { display: none; }
+    details.section > summary { outline: none; }
+    details.section[open] > summary { padding-bottom: 0.7rem; }
+
+    /* ── File dropzone ──────────────────────────────────────────── */
+    .file-drop {
+      display: block;            /* override <label> inline default */
+      position: relative;
+      border: 1.5px dashed var(--border);
+      border-radius: 10px;
+      padding: 1.5rem 1rem;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 140ms, background 140ms;
+      background: #0a0a0f;
+      margin: 0;                 /* override .section-body label first-child margin */
+    }
+    .file-drop:hover, .file-drop.dragging {
+      border-color: var(--accent);
+      background: rgba(2,123,142,0.05);
+    }
+    .file-drop input[type="file"] {
+      position: absolute; inset: 0; opacity: 0; cursor: pointer;
+      padding: 0; border: 0; width: 100%; height: 100%;
+    }
+    .file-drop-icon {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 40px; height: 40px;
+      background: rgba(2,123,142,0.12); color: var(--accent);
+      border-radius: 10px; margin-bottom: 0.6rem;
+    }
+    .file-drop-text { font-size: 0.92rem; color: var(--text); }
+    .file-drop-text b { color: var(--accent); font-weight: 600; }
+    .file-drop-hint { font-size: 0.76rem; color: var(--muted); margin-top: 0.35rem; }
+    .file-drop.has-file {
+      border-style: solid; border-color: var(--ok);
+      background: rgba(18,183,106,0.05);
+    }
+    .file-drop.has-file .file-drop-icon {
+      background: rgba(18,183,106,0.14); color: var(--ok);
+    }
+
+    /* ── Field row (two-column inputs) ──────────────────────────── */
+    .field-helper { font-size: 0.75rem; color: var(--muted); margin-top: 0.35rem; line-height: 1.45; }
+
+    /* ── Mode toggle pill ──────────────────────────────────────── */
+    .mode-toggle {
+      display: inline-flex; padding: 3px;
+      background: #0a0a0f; border: 1px solid var(--border);
+      border-radius: 8px; gap: 2px;
+    }
+    .mode-toggle label {
+      margin: 0; padding: 0.4rem 0.85rem;
+      font-size: 0.81rem; cursor: pointer;
+      border-radius: 6px; color: var(--muted);
+      transition: background 120ms, color 120ms;
+      font-weight: 500;
+    }
+    .mode-toggle input { display: none; }
+    .mode-toggle label.active {
+      background: var(--accent); color: #fff;
+    }
+
+    /* ── Sticky CTA bar ─────────────────────────────────────────── */
+    .cta-bar {
+      position: sticky; bottom: 0;
+      padding: 1rem 0 1.25rem;
+      background: linear-gradient(to top, var(--bg) 50%, rgba(0,0,0,0));
+      margin-top: 1.5rem;
+      z-index: 50;
+    }
+    .cta-bar button { margin-top: 0; }
+    input[type="date"] { color-scheme: dark; cursor: pointer; }
+    input[type="date"]::-webkit-calendar-picker-indicator {
+      filter: invert(0.6); cursor: pointer;
     }
     textarea { min-height: 4.5rem; resize: vertical; font-family: inherit; }
     input[type="file"] { padding: 0.5rem; }
@@ -54,7 +178,7 @@
       border: none;
       border-radius: 8px;
       background: var(--accent);
-      color: #0a1628;
+      color: #ffffff;
       font-weight: 600;
       font-size: 1rem;
       cursor: pointer;
@@ -70,16 +194,129 @@
       font-size: 0.9rem;
     }
     .hint { font-size: 0.8rem; color: var(--muted); margin-top: 1rem; }
-    code { font-size: 0.85em; background: #0d1117; padding: 0.1em 0.35em; border-radius: 4px; }
+    code { font-size: 0.85em; background: #0f0f10; padding: 0.1em 0.35em; border-radius: 4px; }
+
+    /* ── Top brand row: Lifesight (parent) / Parallax (app) ──────── */
+    .brand-row {
+      display: flex; align-items: center; gap: 0.7rem;
+      margin-bottom: 2rem;
+    }
+    .lifesight-brand {
+      display: inline-flex; align-items: center;
+      opacity: 0.9; transition: opacity 120ms;
+    }
+    .lifesight-brand:hover { opacity: 1; }
+    .lifesight-brand img {
+      height: 18px; width: auto; display: block;
+      filter: brightness(0) invert(1);
+    }
+    .brand-slash {
+      color: var(--border); font-weight: 300;
+      font-size: 1.4rem; line-height: 1;
+      margin: 0 0.15rem; user-select: none;
+    }
+    .brand-mark {
+      flex-shrink: 0; display: inline-flex;
+    }
+    .brand-mark svg { display: block; }
+    .app-name {
+      font-size: 1.25rem; font-weight: 700;
+      color: var(--text); letter-spacing: -0.025em;
+      line-height: 1;
+    }
+
+    /* ── SCM config section ─────────────────────────────────────── */
+    .scm-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.5rem 0.85rem;
+      margin-top: 0.6rem;
+    }
+    .scm-label {
+      display: flex; align-items: center; gap: 0.3rem;
+      font-size: 0.78rem; color: var(--muted);
+      margin: 0 0 0.25rem;
+    }
+    .scm-ctrl {
+      width: 100%; padding: 0.45rem 0.6rem;
+      border-radius: 6px; border: 1px solid var(--border);
+      background: #0f0f10; color: var(--text); font-size: 0.85rem;
+    }
+
+    /* ── Multi-pick dropdown (secondary KPIs etc.) ──────────────── */
+    .multi-pick {
+      position: relative;
+      width: 100%;
+      padding: 0.45rem 0.6rem;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #0f0f10;
+      color: var(--text);
+      font-size: 0.85rem;
+      cursor: pointer;
+      display: flex; justify-content: space-between; align-items: center;
+      user-select: none;
+    }
+    .multi-pick-menu {
+      position: absolute; top: calc(100% + 4px); left: 0; right: 0;
+      background: #0f0f10; border: 1px solid var(--border); border-radius: 6px;
+      max-height: 220px; overflow-y: auto; z-index: 200;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.55);
+      padding: 0.25rem;
+    }
+    .multi-pick-menu label {
+      display: flex; align-items: center; gap: 0.5rem;
+      padding: 0.4rem 0.5rem; border-radius: 4px; cursor: pointer;
+      font-size: 0.83rem; color: var(--text); margin: 0;
+    }
+    .multi-pick-menu label:hover { background: rgba(2,123,142,0.12); }
+    .multi-pick-menu input[type="checkbox"] {
+      accent-color: var(--accent); width: 13px; height: 13px; flex-shrink: 0;
+    }
+    .multi-pick-menu .empty {
+      padding: 0.55rem; color: var(--muted); font-size: 0.78rem; text-align: center;
+    }
+
+    /* ── Tooltip icon ───────────────────────────────────────────── */
+    .tip {
+      position: relative;
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 13px; height: 13px; flex-shrink: 0;
+      border-radius: 50%; background: var(--border);
+      color: var(--muted); font-size: 0.6rem; font-weight: 700;
+      cursor: default; line-height: 1;
+    }
+    .tip::after {
+      content: attr(data-tip);
+      position: absolute; bottom: calc(100% + 7px); left: 50%;
+      transform: translateX(-50%);
+      background: #0a0a0f; color: var(--text);
+      border: 1px solid var(--border); border-radius: 6px;
+      padding: 0.35rem 0.6rem; font-size: 0.76rem; font-weight: 400;
+      line-height: 1.45; width: max-content; max-width: 220px;
+      white-space: normal; text-align: left;
+      pointer-events: none; opacity: 0;
+      transition: opacity 100ms; z-index: 200;
+    }
+    .tip:hover::after { opacity: 1; }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <div style="display:flex; align-items:baseline; justify-content:space-between; margin-bottom:0.25rem;">
-      <h1>LifeX analysis</h1>
-      <a href="{{ url_for('history') }}" style="color:var(--accent); font-size:0.9rem; text-decoration:none;">View history →</a>
+    <div class="brand-row">
+      <a href="https://lifesight.io/" target="_blank" rel="noopener" class="lifesight-brand" title="Lifesight">
+        <img src="{{ url_for('static', filename='lifesight-logo.png') }}" alt="Lifesight">
+      </a>
+      <span class="brand-slash" aria-hidden="true">/</span>
+      <span class="app-name">Parallax</span>
+      <div style="flex:1;"></div>
+      <a href="{{ url_for('history') }}" style="color:var(--accent); font-size:0.85rem; text-decoration:none; white-space:nowrap;">View history →</a>
     </div>
-    <p class="sub">Upload billing-location sales CSV → state × day panel → SCM + BSTS + DiD</p>
+
+    <div style="margin-bottom:2rem;">
+      <h1>Measure a completed geo experiment</h1>
+      <p class="sub" style="margin-bottom:0;">For experiments that have already run. Upload the post-test panel, pick your test markets, and get triangulated lift from SCM, BSTS, and DiD.</p>
+    </div>
 
     {% with messages = get_flashed_messages(with_categories=true) %}
       {% for category, msg in messages %}
@@ -87,73 +324,1323 @@
       {% endfor %}
     {% endwith %}
 
-    <div class="card">
-      <form method="post" action="{{ url_for('run_analysis') }}" enctype="multipart/form-data">
-        <label for="name">Analysis name (optional)</label>
-        <input type="text" id="name" name="name" placeholder="e.g. Q2 California geo-test">
-
-        <label for="file">CSV file</label>
-        <input type="file" id="file" name="file" accept=".csv" required>
-
-        <label for="treatments">Treated states</label>
-        <textarea id="treatments" name="treatments" placeholder="California&#10;Oregon" required></textarea>
-
-        <div class="row">
-          <div>
-            <label for="start">Treatment start</label>
-            <input type="text" id="start" name="start" placeholder="2025-06-01" required>
-          </div>
-          <div>
-            <label for="end">Treatment end</label>
-            <input type="text" id="end" name="end" placeholder="2025-06-30" required>
-          </div>
-        </div>
-
-        <div class="row">
-          <div>
-            <label for="spend">Spend (optional)</label>
-            <input type="text" id="spend" name="spend" placeholder="1000000">
-          </div>
-          <div>
-            <label for="ltv">LTV multiplier (optional)</label>
-            <input type="text" id="ltv" name="ltv" placeholder="2.5">
-          </div>
-        </div>
-
-        <details style="margin-top:1.25rem; border:1px solid var(--border); border-radius:8px; padding:0.5rem 0.85rem;">
-          <summary style="cursor:pointer; font-size:0.85rem; color:var(--muted); user-select:none;">
-            Advanced · match GeoLift R config
-          </summary>
-          <div style="margin-top:0.5rem;">
-            <div class="row">
-              <div>
-                <label for="alpha">Alpha (significance)</label>
-                <input type="text" id="alpha" name="alpha" placeholder="0.05" value="0.05">
-              </div>
-              <div>
-                <label for="scm_method">SCM method</label>
-                <select id="scm_method" name="scm_method"
-                        style="width:100%; padding:0.6rem 0.75rem; border-radius:8px; border:1px solid var(--border); background:#0d1117; color:var(--text); font-size:0.95rem;">
-                  <option value="augsynth" selected>augsynth (elastic-net augmented)</option>
-                  <option value="basic_synth">basic_synth (pure SCM, R model="none")</option>
-                </select>
-              </div>
-            </div>
-            <p style="font-size:0.75rem; color:var(--muted); margin-top:0.6rem;">
-              To mirror a GeoLift R run with <code>alpha = 0.1, model = "none"</code>,
-              set alpha to <code>0.1</code> and SCM method to <code>basic_synth</code>.
-              Exact parity is not possible — see caveat on the results page.
-            </p>
-          </div>
-        </details>
-
-        <button type="submit">Run analysis</button>
-      </form>
+    <div id="restore-banner" style="display:none; padding:0.65rem 0.85rem; margin-bottom:1rem;
+                                     background:rgba(2,123,142,0.08);
+                                     border:1px solid rgba(2,123,142,0.3);
+                                     border-radius:8px; font-size:0.83rem;
+                                     color:var(--text); align-items:center;
+                                     justify-content:space-between; gap:0.75rem;">
+      <span>Restored your last setup (saved <span class="ts">recently</span>) — re-upload the CSV to run.</span>
+      <button type="button" onclick="clearForm()"
+              style="width:auto; margin:0; padding:0.25rem 0.6rem; font-size:0.75rem;
+                     background:transparent; color:var(--accent);
+                     border:1px solid var(--border); border-radius:5px;">
+        Clear
+      </button>
     </div>
 
+    <form method="post" action="{{ url_for('run_analysis') }}" enctype="multipart/form-data">
+
+      <!-- ───────────────── 01 · DATA SOURCE ───────────────── -->
+      <section class="section">
+        <header class="section-header">
+          <span class="section-num">01</span>
+          <div class="section-title-wrap">
+            <div class="section-title">Upload your panel data</div>
+            <div class="section-sub">Long-form CSV with one row per geo × date. Columns auto-detect on upload.</div>
+          </div>
+        </header>
+        <div class="section-body">
+
+          <label class="file-drop" id="file-drop" for="file">
+            <input type="file" id="file" name="file" accept=".csv" required onchange="onFileChange(this)">
+            <input type="hidden" id="reuse_job_id" name="reuse_job_id" value="">
+            <div class="file-drop-icon">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17 8 12 3 7 8"/>
+                <line x1="12" y1="3" x2="12" y2="15"/>
+              </svg>
+            </div>
+            <div class="file-drop-text" id="file-drop-text">
+              <b>Click to upload</b> or drop a CSV here
+            </div>
+            <div class="file-drop-hint">Up to 120 MB · zip- or geo-level rows both work</div>
+          </label>
+
+          <div id="reuse-banner" style="display:none; margin-top:0.85rem; padding:0.7rem 0.9rem;
+                                         background:rgba(18,183,106,0.06);
+                                         border:1px solid rgba(18,183,106,0.25);
+                                         border-radius:8px; font-size:0.84rem;
+                                         color:var(--text);
+                                         align-items:center; justify-content:space-between; gap:0.75rem;">
+            <span>Reusing <strong id="reuse-fname">previous file</strong> from your last attempt.</span>
+            <button type="button" onclick="clearReuse()"
+                    style="width:auto; margin:0; padding:0.25rem 0.65rem; font-size:0.76rem;
+                           background:transparent; color:var(--muted);
+                           border:1px solid var(--border); border-radius:6px;">
+              Use a new file
+            </button>
+          </div>
+
+          <div id="panel-info" style="display:none; margin-top:0.85rem; font-size:0.81rem; color:var(--muted);"></div>
+
+          <!-- Column mapping (auto-detected) -->
+          <div id="column-mapping" style="display:none; margin-top:1rem; padding:0.95rem 1rem;
+                                           background:#0a0a0f; border:1px solid var(--border);
+                                           border-radius:10px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.7rem;">
+              <span style="font-size:0.7rem; color:var(--muted); text-transform:uppercase; letter-spacing:0.08em; font-weight:600;">
+                Column mapping
+              </span>
+              <span id="colmap-status" style="font-size:0.72rem; color:var(--ok); font-weight:500;">✓ auto-detected</span>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.65rem 0.95rem;">
+              <div>
+                <label for="geo_col" style="margin:0 0 0.3rem; font-size:0.76rem;">Geo</label>
+                <select id="geo_col" name="geo_col" class="scm-ctrl" onchange="onColMapChange(true)"></select>
+              </div>
+              <div>
+                <label for="date_col" style="margin:0 0 0.3rem; font-size:0.76rem;">Date</label>
+                <select id="date_col" name="date_col" class="scm-ctrl" onchange="onColMapChange(true)"></select>
+              </div>
+              <div>
+                <label for="kpi_col" style="margin:0 0 0.3rem; font-size:0.76rem;">Primary KPI</label>
+                <select id="kpi_col" name="kpi_col" class="scm-ctrl" onchange="onColMapChange(false)"></select>
+              </div>
+              <div>
+                <label for="spend_col" style="margin:0 0 0.3rem; font-size:0.76rem;">
+                  Spend <span style="color:var(--muted);">(optional)</span>
+                  <span class="tip" data-tip="If mapped, IA-ROAS uses GeoLift's incremental-spend formula: |actual test spend − counterfactual test spend|, where counterfactual = pre-period daily-avg × treatment days.">i</span>
+                </label>
+                <select id="spend_col" name="spend_col" class="scm-ctrl" onchange="onColMapChange(false)"></select>
+              </div>
+              <div style="grid-column:1/-1;">
+                <label style="margin:0 0 0.3rem; font-size:0.76rem;">Secondary KPIs</label>
+                <div style="position:relative;">
+                  <div id="secondary_kpis_trigger" class="multi-pick" onclick="toggleSecondaryKpisMenu(event)">
+                    <span id="secondary_kpis_summary" style="color:var(--muted);">None selected</span>
+                    <span style="opacity:0.6;">▾</span>
+                  </div>
+                  <div id="secondary_kpis_menu" class="multi-pick-menu" hidden></div>
+                </div>
+                <input type="hidden" id="secondary_kpis" name="secondary_kpis" value="[]">
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- ───────────────── 02 · EXPERIMENT DESIGN ───────────────── -->
+      <section class="section">
+        <header class="section-header">
+          <span class="section-num">02</span>
+          <div class="section-title-wrap">
+            <div class="section-title">Define the experiment</div>
+            <div class="section-sub">Name the run, pick treated markets, set the treatment window.</div>
+          </div>
+        </header>
+        <div class="section-body">
+
+          <label for="name">Analysis name <span style="color:var(--muted); font-weight:400;">(optional)</span></label>
+          <input type="text" id="name" name="name" placeholder="e.g. Q2 California geo-test">
+
+          <div style="display:flex; align-items:center; justify-content:space-between; margin:1.1rem 0 0.5rem; flex-wrap:wrap; gap:0.5rem;">
+            <label style="margin:0;" for="treatments">Treated markets</label>
+            <div class="mode-toggle">
+              <label id="mode-pill-single" class="active" onclick="document.getElementById('multicell_toggle').checked=false; toggleMulticell(false); this.classList.add('active'); document.getElementById('mode-pill-multi').classList.remove('active');">Single cell</label>
+              <label id="mode-pill-multi" onclick="document.getElementById('multicell_toggle').checked=true; toggleMulticell(true); this.classList.add('active'); document.getElementById('mode-pill-single').classList.remove('active');">Multi-cell</label>
+              <input type="checkbox" id="multicell_toggle" onchange="toggleMulticell(this.checked)">
+            </div>
+          </div>
+
+        <!-- Single-cell mode -->
+        <div id="single-cell-block">
+          <textarea id="treatments" name="treatments" placeholder="California&#10;Oregon"></textarea>
+        </div>
+
+        <!-- Multi-cell mode -->
+        <div id="multicell-block" style="display:none;">
+          <div id="cells-container"></div>
+
+          <div style="display:flex; align-items:center; justify-content:space-between;
+                      gap:0.75rem; flex-wrap:wrap; margin-top:0.5rem;">
+            <button type="button" id="add-cell-btn" onclick="addCell()"
+                    style="width:auto; margin:0; padding:0.45rem 0.85rem;
+                           background:transparent; color:var(--accent);
+                           border:1px solid var(--border); border-radius:6px;
+                           font-size:0.85rem; font-weight:500;">
+              + Add cell
+            </button>
+            <span id="cell-status" style="font-size:0.78rem; color:var(--muted);"></span>
+          </div>
+
+          <div id="multicell-error" style="display:none; margin-top:0.75rem;
+                                            padding:0.6rem 0.85rem;
+                                            background:rgba(255,100,103,0.1);
+                                            border:1px solid rgba(255,100,103,0.3);
+                                            border-radius:8px; color:#ffb4b9;
+                                            font-size:0.83rem;"></div>
+
+          <input type="hidden" name="cells_json" id="cells_json">
+          <input type="hidden" name="cell_names_json" id="cell_names_json">
+          <input type="hidden" name="mode" id="mode" value="single">
+        </div>
+
+        <style>
+          .cell-row { transition: opacity 160ms ease, transform 160ms ease, max-height 200ms ease; }
+          .cell-row.removing {
+            opacity: 0; transform: translateY(-4px); max-height: 0;
+            margin-bottom: 0 !important; padding-top: 0 !important; padding-bottom: 0 !important;
+            overflow: hidden;
+          }
+          .cell-row.invalid .market-input { border-color: var(--error); }
+          .cell-row .cell-inline-err {
+            display: none; margin-top: 0.4rem; font-size: 0.76rem; color: #ffb4b9;
+          }
+          .cell-row.invalid .cell-inline-err { display: block; }
+
+          /* ── Tag-input "market input" ── */
+          .market-input {
+            position: relative;
+            display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem;
+            padding: 0.4rem 0.5rem; min-height: 2.4rem;
+            border: 1px solid var(--border); border-radius: 8px;
+            background: #0f0f10; cursor: text;
+            transition: border-color 120ms;
+          }
+          .market-input:focus-within { border-color: var(--accent); }
+          .market-input .chip {
+            display: inline-flex; align-items: center; gap: 0.3rem;
+            padding: 0.18rem 0.55rem; background: rgba(2,123,142,0.18);
+            color: var(--accent); border-radius: 999px; font-size: 0.78rem;
+            line-height: 1; white-space: nowrap;
+          }
+          .market-input .chip-x {
+            background: transparent; border: 0; padding: 0; margin: 0;
+            color: var(--accent); cursor: pointer; font-size: 1rem; line-height: 1;
+            opacity: 0.7;
+          }
+          .market-input .chip-x:hover { opacity: 1; color: var(--error); }
+          .market-input .typeahead {
+            flex: 1 1 80px; min-width: 80px;
+            border: 0; outline: 0; padding: 0.2rem 0.25rem;
+            background: transparent; color: var(--text); font-size: 0.85rem;
+          }
+          .market-input .dropdown {
+            position: absolute; top: calc(100% + 4px); left: 0; right: 0;
+            background: #0f0f10; border: 1px solid var(--border); border-radius: 8px;
+            max-height: 220px; overflow-y: auto;
+            box-shadow: 0 6px 20px rgba(0,0,0,0.4);
+            z-index: 50;
+          }
+          .market-input .drop-item {
+            padding: 0.45rem 0.7rem; cursor: pointer; font-size: 0.85rem;
+            display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+          }
+          .market-input .drop-item:hover, .market-input .drop-item.active {
+            background: rgba(2,123,142,0.1); color: var(--accent);
+          }
+          .market-input .drop-item.dup { opacity: 0.6; }
+          .market-input .drop-item small { font-size: 0.72rem; }
+          .market-input .drop-empty {
+            padding: 0.45rem 0.7rem; font-size: 0.78rem; color: var(--muted);
+          }
+        </style>
+
+        <script>
+          const MAX_CELLS = 10;
+          let DETECTED_LOCATIONS = [];
+          let DROPPED_STATES = [];   // [{state, days, needed}] — present in CSV but filtered out
+          let lastFocusedTextarea = null;
+
+          function getDroppedInfo(name) {
+            const k = (name || '').toLowerCase();
+            return DROPPED_STATES.find(d => d.state.toLowerCase() === k) || null;
+          }
+
+          function applyPanelDateRange(dmin, dmax) {
+            const start = document.getElementById('start');
+            const end = document.getElementById('end');
+            const hint = document.getElementById('date-hint');
+            if (!dmin || !dmax) return;
+            // Restrict the native picker to the panel range.
+            start.min = dmin; start.max = dmax;
+            end.min = dmin;   end.max = dmax;
+            hint.textContent = `Pick within panel range: ${dmin} → ${dmax}`;
+            hint.style.display = 'block';
+            // Sensible default: end date = panel max if not set.
+            if (!end.value) end.value = dmax;
+            // When start changes, end's min should follow.
+            start.oninput = () => { if (start.value) end.min = start.value; };
+          }
+
+          // ── Case normalization to match the balanced panel ─────────
+          function titleCase(s) {
+            return s.replace(/\w\S*/g, w => w[0].toUpperCase() + w.slice(1).toLowerCase());
+          }
+          function canonicalize(name) {
+            if (!name) return name;
+            const lower = name.toLowerCase().trim();
+            if (DETECTED_LOCATIONS.length) {
+              const match = DETECTED_LOCATIONS.find(d => d.toLowerCase() === lower);
+              if (match) return match;
+            }
+            // Special: "DC" / "D.C." → "District of Columbia" if present
+            return titleCase(name.trim());
+          }
+
+          // ── Auto-format pasted/typed input ─────────────────────────
+          function normalizeStateInput(text) {
+            if (!text) return '';
+            let s = String(text).trim();
+            // Strip surrounding [ ], ( ), { }
+            s = s.replace(/^[\[\(\{]+|[\]\)\}]+$/g, '').trim();
+            let parts = [];
+            // Try JSON parse with single-quote → double-quote rewrite.
+            try {
+              const arr = JSON.parse('[' + s.replace(/'/g, '"') + ']');
+              if (Array.isArray(arr)) {
+                parts = arr.filter(v => typeof v === 'string').map(v => v.trim()).filter(Boolean);
+              }
+            } catch (e) { /* fall through */ }
+            if (!parts.length) {
+              parts = s.split(/[,;\n]+/)
+                .map(t => t.trim().replace(/^["'`]+|["'`]+$/g, '').trim())
+                .filter(Boolean);
+            }
+            return parts.map(canonicalize).join('\n');
+          }
+
+          function recanonicalizeAll() {
+            document.querySelectorAll('#treatments, .cell-treatments').forEach(ta => {
+              const lines = ta.value.split(/\n/).map(s => s.trim()).filter(Boolean);
+              if (!lines.length) return;
+              ta.value = lines.map(canonicalize).join('\n');
+              ta._renderChipUI && ta._renderChipUI();
+            });
+          }
+
+          function autoFormat(ta) {
+            const original = ta.value;
+            // Only reformat if input looks like quoted-CSV (has commas + quotes).
+            if (!/[,;]/.test(original) || original.split('\n').length > 1) {
+              // multi-line already — just trim each line, drop empties
+              const cleaned = original.split('\n').map(s => s.trim()).filter(Boolean).join('\n');
+              if (cleaned !== original) ta.value = cleaned;
+              return;
+            }
+            const formatted = normalizeStateInput(original);
+            if (formatted && formatted !== original) ta.value = formatted;
+          }
+
+          // Each visible textarea gets a per-input chip UI. The original
+          // textarea is hidden but kept as the backing field for form
+          // submit and validation.
+          function escapeHtml(s) {
+            return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+          }
+
+          function bindChipInput(ta) {
+            if (!ta || ta.dataset.bound) return;
+            ta.dataset.bound = '1';
+            ta.style.display = 'none';
+
+            const wrap = document.createElement('div');
+            wrap.className = 'market-input';
+            wrap.innerHTML = `
+              <input type="text" class="typeahead" placeholder="Type or pick a market…" autocomplete="off">
+              <div class="dropdown" hidden></div>
+            `;
+            ta.parentNode.insertBefore(wrap, ta.nextSibling);
+
+            const typeEl = wrap.querySelector('.typeahead');
+            const dropEl = wrap.querySelector('.dropdown');
+            let highlightIdx = -1;
+            let visibleSuggestions = [];
+
+            const getMarkets = () => ta.value.split('\n').map(s=>s.trim()).filter(Boolean);
+            const setMarkets = (arr) => {
+              ta.value = arr.join('\n');
+              renderChips();
+              ta.dispatchEvent(new Event('input', { bubbles: true }));
+            };
+            const addMarket = (m) => {
+              if (!m) return;
+              const norm = canonicalize(m);
+              const cur = getMarkets();
+              if (cur.some(x => x.toLowerCase() === norm.toLowerCase())) return;
+              setMarkets([...cur, norm]);
+            };
+            const removeMarket = (m) => {
+              setMarkets(getMarkets().filter(x => x.toLowerCase() !== m.toLowerCase()));
+            };
+
+            function renderChips() {
+              wrap.querySelectorAll('.chip').forEach(c => c.remove());
+              const markets = getMarkets();
+              markets.forEach(m => {
+                const c = document.createElement('span');
+                c.className = 'chip';
+                c.innerHTML = `${escapeHtml(m)}<button type="button" class="chip-x" tabindex="-1" aria-label="remove">×</button>`;
+                c.querySelector('.chip-x').onclick = (e) => { e.stopPropagation(); removeMarket(m); typeEl.focus(); };
+                wrap.insertBefore(c, typeEl);
+              });
+              // Clear invalid mark if now non-empty
+              const row = wrap.closest('.cell-row');
+              if (row && row.classList.contains('invalid') && markets.length) {
+                row.classList.remove('invalid');
+                clearInvalidState();
+              }
+              updateStatus();
+            }
+
+            function getOtherUsed() {
+              const all = new Set();
+              document.querySelectorAll('#treatments, .cell-treatments').forEach(other => {
+                if (other === ta) return;
+                other.value.split('\n').map(s=>s.trim()).filter(Boolean).forEach(s => all.add(s.toLowerCase()));
+              });
+              return all;
+            }
+
+            function renderDropdown(filter='') {
+              if (!DETECTED_LOCATIONS.length) {
+                dropEl.hidden = true;
+                return;
+              }
+              const inThisCell = new Set(getMarkets().map(s=>s.toLowerCase()));
+              const otherUsed = getOtherUsed();
+              const lower = (filter || '').toLowerCase().trim();
+              const matches = DETECTED_LOCATIONS
+                .filter(d => !inThisCell.has(d.toLowerCase()) && (!lower || d.toLowerCase().includes(lower)))
+                .slice(0, 8);
+              visibleSuggestions = matches;
+
+              if (!matches.length) {
+                if (lower) {
+                  dropEl.innerHTML = `<div class="drop-empty">No matches. Press Enter to add "${escapeHtml(lower)}" anyway.</div>`;
+                  dropEl.hidden = false;
+                } else {
+                  dropEl.hidden = true;
+                }
+                return;
+              }
+              dropEl.hidden = false;
+              dropEl.innerHTML = matches.map((d, i) => {
+                const dup = otherUsed.has(d.toLowerCase());
+                return `<div class="drop-item${i===highlightIdx?' active':''}${dup?' dup':''}" data-loc="${escapeHtml(d)}">
+                  <span>${escapeHtml(d)}</span>
+                  ${dup ? '<small>in another cell</small>' : ''}
+                </div>`;
+              }).join('');
+              dropEl.querySelectorAll('.drop-item').forEach(el => {
+                // Use mousedown so it fires before blur hides the dropdown.
+                el.onmousedown = (e) => {
+                  e.preventDefault();
+                  addMarket(el.dataset.loc);
+                  typeEl.value = '';
+                  renderDropdown('');
+                  typeEl.focus();
+                };
+              });
+            }
+
+            wrap.addEventListener('click', (e) => {
+              if (!e.target.closest('.chip') && !e.target.closest('.drop-item')) typeEl.focus();
+            });
+            typeEl.addEventListener('focus', () => { lastFocusedTextarea = ta; renderDropdown(typeEl.value); });
+            typeEl.addEventListener('input', () => { highlightIdx = -1; renderDropdown(typeEl.value); });
+            typeEl.addEventListener('blur', () => { setTimeout(() => { dropEl.hidden = true; }, 120); });
+            typeEl.addEventListener('keydown', (e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                if (highlightIdx >= 0 && visibleSuggestions[highlightIdx]) {
+                  addMarket(visibleSuggestions[highlightIdx]);
+                } else if (typeEl.value.trim()) {
+                  addMarket(typeEl.value.trim());
+                }
+                typeEl.value = '';
+                highlightIdx = -1;
+                renderDropdown('');
+              } else if (e.key === ',' || e.key === ';') {
+                e.preventDefault();
+                if (typeEl.value.trim()) { addMarket(typeEl.value.trim()); typeEl.value=''; renderDropdown(''); }
+              } else if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                if (visibleSuggestions.length) {
+                  highlightIdx = (highlightIdx + 1) % visibleSuggestions.length;
+                  renderDropdown(typeEl.value);
+                }
+              } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (visibleSuggestions.length) {
+                  highlightIdx = (highlightIdx - 1 + visibleSuggestions.length) % visibleSuggestions.length;
+                  renderDropdown(typeEl.value);
+                }
+              } else if (e.key === 'Backspace' && !typeEl.value) {
+                const arr = getMarkets();
+                if (arr.length) setMarkets(arr.slice(0, -1));
+              } else if (e.key === 'Escape') {
+                dropEl.hidden = true;
+                typeEl.blur();
+              }
+            });
+            typeEl.addEventListener('paste', (e) => {
+              const text = (e.clipboardData || window.clipboardData).getData('text');
+              if (text && /[,;\n"']/.test(text)) {
+                e.preventDefault();
+                const items = normalizeStateInput(text).split('\n').filter(Boolean);
+                items.forEach(addMarket);
+                typeEl.value = '';
+                // Auto-close suggestions after paste — reopen on next click/focus.
+                dropEl.hidden = true;
+                highlightIdx = -1;
+                typeEl.blur();
+              }
+            });
+
+            // Expose render so external code can refresh after value changes.
+            ta._renderChipUI = renderChips;
+            renderChips();
+          }
+          // Back-compat alias used elsewhere.
+          const bindAutoFormat = bindChipInput;
+
+          // ── Column-mapping helpers ─────────────────────────────────
+          // We cache the most recent file & reuse_job_id so that changing a
+          // column-mapping dropdown can re-trigger detect with the override.
+          let LAST_FILE = null;
+          let LAST_DETECTED_COLUMNS = [];
+
+          function fillSelect(id, options, selected) {
+            const sel = document.getElementById(id);
+            sel.innerHTML = '';
+            options.forEach(opt => {
+              const o = document.createElement('option');
+              o.value = opt.value;
+              o.textContent = opt.label;
+              if (opt.value === selected) o.selected = true;
+              sel.appendChild(o);
+            });
+          }
+
+          // ── Secondary KPIs custom multi-pick dropdown ──────────────
+          let SECONDARY_KPI_OPTIONS = [];   // [{value}]
+          let SECONDARY_KPI_PICKED  = new Set();
+
+          function rebuildSecondaryKpisMenu() {
+            const menu = document.getElementById('secondary_kpis_menu');
+            menu.innerHTML = '';
+            if (!SECONDARY_KPI_OPTIONS.length) {
+              const e = document.createElement('div');
+              e.className = 'empty';
+              e.textContent = 'No numeric columns available';
+              menu.appendChild(e);
+            } else {
+              SECONDARY_KPI_OPTIONS.forEach(opt => {
+                const lab = document.createElement('label');
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.value = opt.value;
+                cb.checked = SECONDARY_KPI_PICKED.has(opt.value);
+                cb.addEventListener('change', () => {
+                  if (cb.checked) SECONDARY_KPI_PICKED.add(opt.value);
+                  else SECONDARY_KPI_PICKED.delete(opt.value);
+                  syncSecondaryKpisHidden();
+                });
+                lab.appendChild(cb);
+                lab.appendChild(document.createTextNode(opt.value));
+                menu.appendChild(lab);
+              });
+            }
+          }
+
+          function syncSecondaryKpisHidden() {
+            const picked = Array.from(SECONDARY_KPI_PICKED);
+            document.getElementById('secondary_kpis').value = JSON.stringify(picked);
+            const summary = document.getElementById('secondary_kpis_summary');
+            if (picked.length === 0) {
+              summary.textContent = 'None selected';
+              summary.style.color = 'var(--muted)';
+            } else if (picked.length <= 3) {
+              summary.textContent = picked.join(', ');
+              summary.style.color = 'var(--text)';
+            } else {
+              summary.textContent = `${picked.length} selected`;
+              summary.style.color = 'var(--text)';
+            }
+          }
+
+          function toggleSecondaryKpisMenu(ev) {
+            ev && ev.stopPropagation();
+            const menu = document.getElementById('secondary_kpis_menu');
+            menu.hidden = !menu.hidden;
+          }
+
+          // Click outside → close menu
+          document.addEventListener('click', (ev) => {
+            const menu = document.getElementById('secondary_kpis_menu');
+            const trig = document.getElementById('secondary_kpis_trigger');
+            if (!menu || menu.hidden) return;
+            if (menu.contains(ev.target) || (trig && trig.contains(ev.target))) return;
+            menu.hidden = true;
+          });
+
+          function setSecondaryKpiOptions(numericCols, excludeKpi, picked) {
+            SECONDARY_KPI_OPTIONS = numericCols
+              .filter(c => c !== excludeKpi)
+              .map(c => ({ value: c }));
+            SECONDARY_KPI_PICKED = new Set((picked || []).filter(v => v !== excludeKpi));
+            rebuildSecondaryKpisMenu();
+            syncSecondaryKpisHidden();
+          }
+
+          function populateColumnMapping(j) {
+            if (!j || !Array.isArray(j.columns) || j.columns.length === 0) return;
+            LAST_DETECTED_COLUMNS = j.columns;
+            // Plain column names — no dtype suffix.
+            const allCols = j.columns.map(c => ({ value: c.name, label: c.name }));
+            const sel = j.selected || j.suggested || {};
+            fillSelect('geo_col',  allCols, sel.geo);
+            fillSelect('date_col', allCols, sel.date);
+            const numericCols = j.columns.filter(c => c.is_numeric).map(c => c.name);
+            const numericOpts = numericCols.map(c => ({ value: c, label: c }));
+            fillSelect('kpi_col', numericOpts, sel.kpi);
+
+            // Spend column (optional) — numeric cols ≠ kpi, prepend "— none —".
+            const spendOpts = [{ value: '', label: '— none —' }]
+              .concat(numericCols.filter(c => c !== sel.kpi).map(c => ({ value: c, label: c })));
+            fillSelect('spend_col', spendOpts, sel.spend || '');
+
+            // Secondary KPIs: show all numeric cols (≠ primary KPI, ≠ spend) as
+            // options but DON'T pre-select any — user must opt in.
+            const sec_excl = new Set([sel.kpi, sel.spend].filter(Boolean));
+            setSecondaryKpiOptions(numericCols.filter(c => !sec_excl.has(c)), sel.kpi, []);
+            document.getElementById('column-mapping').style.display = 'block';
+          }
+
+          // Called when geo/date/kpi/spend dropdown changes.
+          // For geo/date, re-trigger detect so the panel + locations refresh.
+          // For kpi/spend, refresh dependent dropdowns (no re-detect needed).
+          async function onColMapChange(reDetect) {
+            const status = document.getElementById('colmap-status');
+            status.textContent = 'user-overridden';
+            status.style.color = 'var(--warn)';
+            // Refresh spend + secondary-KPI options now that kpi/spend may have changed.
+            const kpi = document.getElementById('kpi_col').value;
+            const spendSel = document.getElementById('spend_col');
+            const spendCur = spendSel ? spendSel.value : '';
+            const numericCols = LAST_DETECTED_COLUMNS.filter(c => c.is_numeric).map(c => c.name);
+
+            // Spend options = numeric ≠ kpi, with "— none —" first; preserve current pick if still valid.
+            const spendOpts = [{ value: '', label: '— none —' }]
+              .concat(numericCols.filter(c => c !== kpi).map(c => ({ value: c, label: c })));
+            const spendKeep = (spendCur && spendCur !== kpi) ? spendCur : '';
+            fillSelect('spend_col', spendOpts, spendKeep);
+
+            // Secondary KPIs: exclude both kpi and (now-current) spend selection.
+            const spendNow = document.getElementById('spend_col').value;
+            const excl = new Set([kpi, spendNow].filter(Boolean));
+            const currentSecondary = JSON.parse(document.getElementById('secondary_kpis').value || '[]');
+            setSecondaryKpiOptions(numericCols.filter(c => !excl.has(c)), kpi, currentSecondary);
+
+            if (reDetect && (LAST_FILE || document.getElementById('reuse_job_id').value)) {
+              const fd = new FormData();
+              if (LAST_FILE) fd.append('file', LAST_FILE);
+              const reuse = document.getElementById('reuse_job_id').value;
+              if (reuse) fd.append('reuse_job_id', reuse);
+              fd.append('geo_col',  document.getElementById('geo_col').value);
+              fd.append('date_col', document.getElementById('date_col').value);
+              fd.append('kpi_col',  document.getElementById('kpi_col').value);
+              await detectFromFormData(fd, /*skipColumnPopulate*/true);
+            }
+          }
+
+          // ── Location detection via AJAX ────────────────────────────
+          async function detectFromFormData(fd, skipColumnPopulate) {
+            const info = document.getElementById('panel-info');
+            info.style.display = 'block';
+            info.textContent = 'Scanning CSV…';
+            info.style.color = 'var(--muted)';
+            try {
+              const r = await fetch('/detect-locations', { method: 'POST', body: fd });
+              const j = await r.json();
+              if (!r.ok) throw new Error(j.error || 'detect failed');
+              if (!skipColumnPopulate) populateColumnMapping(j);
+              DETECTED_LOCATIONS = j.locations || [];
+              DROPPED_STATES = j.dropped || [];
+              if (j.date_min && j.date_max) applyPanelDateRange(j.date_min, j.date_max);
+
+              if (j.panel_error) {
+                info.innerHTML = `Column mapping invalid: <span style="color:var(--err);">${j.panel_error}</span>`;
+                info.style.color = 'var(--muted)';
+              } else {
+                const droppedNote = DROPPED_STATES.length
+                  ? ` · ${DROPPED_STATES.length} dropped (incomplete calendar)`
+                  : '';
+                info.innerHTML = `${j.n_states ?? '?'} balanced geos · ${j.n_days ?? '?'} dates · ${j.date_min ?? '?'} → ${j.date_max ?? '?'}${droppedNote}`;
+                if (DROPPED_STATES.length) {
+                  const list = DROPPED_STATES.map(d => `${d.state} (${d.days}/${d.needed} days)`).join(', ');
+                  const det = document.createElement('details');
+                  det.style.cssText = 'margin-top:0.3rem; font-size:0.74rem;';
+                  det.innerHTML = `<summary style="cursor:pointer; color:var(--warn,#fbbf24);">show dropped</summary>
+                    <div style="margin-top:0.25rem; color:var(--muted);">${list}</div>`;
+                  info.appendChild(det);
+                }
+                info.style.color = 'var(--ok, #12b76a)';
+              }
+              recanonicalizeAll();
+              return j;
+            } catch (e) {
+              info.textContent = 'Could not scan: ' + e.message;
+              info.style.color = 'var(--error)';
+              DETECTED_LOCATIONS = [];
+              return null;
+            }
+          }
+
+          function updateDropzoneFilename(name) {
+            const drop = document.getElementById('file-drop');
+            const text = document.getElementById('file-drop-text');
+            if (!drop || !text) return;
+            if (name) {
+              drop.classList.add('has-file');
+              text.innerHTML = `<b>${name}</b> · click to change`;
+            } else {
+              drop.classList.remove('has-file');
+              text.innerHTML = '<b>Click to upload</b> or drop a CSV here';
+            }
+          }
+
+          async function onFileChange(input) {
+            const f = input.files && input.files[0];
+            if (!f) {
+              document.getElementById('panel-info').style.display = 'none';
+              document.getElementById('column-mapping').style.display = 'none';
+              updateDropzoneFilename(null);
+              return;
+            }
+            LAST_FILE = f;
+            updateDropzoneFilename(f.name);
+            // Picking a new file overrides any pending reuse.
+            clearReuse(/*silent*/ true);
+            const fd = new FormData();
+            fd.append('file', f);
+            await detectFromFormData(fd);
+          }
+
+          // Drag-and-drop visual feedback on the dropzone.
+          (function setupDragDrop() {
+            const drop = document.getElementById('file-drop');
+            if (!drop) return;
+            ['dragenter', 'dragover'].forEach(ev => {
+              drop.addEventListener(ev, (e) => {
+                e.preventDefault(); e.stopPropagation();
+                drop.classList.add('dragging');
+              });
+            });
+            ['dragleave', 'drop'].forEach(ev => {
+              drop.addEventListener(ev, (e) => {
+                e.preventDefault(); e.stopPropagation();
+                drop.classList.remove('dragging');
+              });
+            });
+          })();
+
+          function activateReuse(jobId, filename) {
+            document.getElementById('reuse_job_id').value = jobId;
+            const fileInput = document.getElementById('file');
+            fileInput.required = false;
+            fileInput.value = '';            // visually empty — that's fine
+            const banner = document.getElementById('reuse-banner');
+            banner.querySelector('#reuse-fname').textContent = filename || 'previous file';
+            banner.style.display = 'flex';
+            // Pull location detection from the stashed file so chips work.
+            const fd = new FormData();
+            fd.append('reuse_job_id', jobId);
+            detectFromFormData(fd);
+          }
+
+          function clearReuse(silent) {
+            document.getElementById('reuse_job_id').value = '';
+            document.getElementById('file').required = true;
+            const banner = document.getElementById('reuse-banner');
+            banner.style.display = 'none';
+            if (!silent) {
+              DETECTED_LOCATIONS = [];
+              recanonicalizeAll();
+              document.getElementById('panel-info').style.display = 'none';
+            }
+          }
+
+          // ── Save/restore form to survive failures and reloads ────────
+          const FORM_KEY = 'lifex_form_state_v1';
+
+          function snapshotForm() {
+            const cells = Array.from(document.querySelectorAll('.cell-treatments'))
+              .map(ta => ta.value);
+            const cellNames = Array.from(document.querySelectorAll('#cells-container .cell-row .cell-name'))
+              .map(el => el.value);
+            const fileEl = document.getElementById('file');
+            const filename = (fileEl.files && fileEl.files[0] && fileEl.files[0].name)
+              || document.getElementById('reuse_job_id').value
+              || '';
+            // Pull the most recent filename if reusing.
+            const fnameDisplay = (fileEl.files && fileEl.files[0] && fileEl.files[0].name) || null;
+            return {
+              name: document.getElementById('name').value,
+              treatments: document.getElementById('treatments').value,
+              start: document.getElementById('start').value,
+              end: document.getElementById('end').value,
+              spend: document.getElementById('spend').value,
+              ltv: document.getElementById('ltv').value,
+              alpha: document.getElementById('alpha').value,
+              mape_threshold: (document.getElementById('mape_threshold') || {}).value || '',
+              scm_model: document.getElementById('scm_model').value,
+              scm_fixed_effects: document.getElementById('scm_fixed_effects').checked,
+              scm_inference: document.getElementById('scm_inference').value,
+              scm_stat_test: document.getElementById('scm_stat_test').value,
+              geo_col:   (document.getElementById('geo_col')   || {}).value || '',
+              date_col:  (document.getElementById('date_col')  || {}).value || '',
+              kpi_col:   (document.getElementById('kpi_col')   || {}).value || '',
+              spend_col: (document.getElementById('spend_col') || {}).value || '',
+              secondary_kpis: (document.getElementById('secondary_kpis') || {}).value || '[]',
+              mode: document.getElementById('mode').value,
+              cells,
+              cellNames,
+              filename: fnameDisplay,
+              ts: Date.now(),
+            };
+          }
+          function saveForm() {
+            try { sessionStorage.setItem(FORM_KEY, JSON.stringify(snapshotForm())); }
+            catch (e) { /* ignore quota errors */ }
+          }
+          function clearForm() {
+            sessionStorage.removeItem(FORM_KEY);
+            sessionStorage.removeItem('lifex_last_failed');
+            const banner = document.getElementById('restore-banner');
+            if (banner) banner.style.display = 'none';
+            const reuseBanner = document.getElementById('reuse-banner');
+            if (reuseBanner) reuseBanner.style.display = 'none';
+            document.getElementById('reuse_job_id').value = '';
+          }
+          function restoreForm() {
+            let saved;
+            try { saved = JSON.parse(sessionStorage.getItem(FORM_KEY) || 'null'); }
+            catch (e) { return; }
+            if (!saved) return;
+            const single = document.getElementById('treatments');
+            // Don't clobber if user already typed something this session.
+            const blank = !single.value && !document.getElementById('start').value;
+            if (!blank) return;
+
+            document.getElementById('name').value = saved.name || '';
+            document.getElementById('start').value = saved.start || '';
+            document.getElementById('end').value = saved.end || '';
+            document.getElementById('spend').value = saved.spend || '';
+            document.getElementById('ltv').value = saved.ltv || '';
+            if (saved.alpha) document.getElementById('alpha').value = saved.alpha;
+            if (saved.mape_threshold && document.getElementById('mape_threshold')) document.getElementById('mape_threshold').value = saved.mape_threshold;
+            if (saved.scm_model) document.getElementById('scm_model').value = saved.scm_model;
+            if (saved.scm_fixed_effects !== undefined) document.getElementById('scm_fixed_effects').checked = saved.scm_fixed_effects;
+            if (saved.scm_inference) document.getElementById('scm_inference').value = saved.scm_inference;
+            if (saved.scm_stat_test) document.getElementById('scm_stat_test').value = saved.scm_stat_test;
+            // Column mapping: stored as form vals; dropdowns will get repopulated
+            // by the next detect call. Stash the desired values so we can re-apply.
+            window._SAVED_COLMAP = {
+              geo_col: saved.geo_col, date_col: saved.date_col, kpi_col: saved.kpi_col,
+              spend_col: saved.spend_col,
+              secondary_kpis: saved.secondary_kpis,
+            };
+
+            if (saved.mode === 'multicell' && Array.isArray(saved.cells) && saved.cells.length) {
+              // Switch to multicell view, then replace cells with saved ones.
+              document.getElementById('multicell_toggle').checked = true;
+              // Sync pill toggle visual state.
+              const pillSingle = document.getElementById('mode-pill-single');
+              const pillMulti  = document.getElementById('mode-pill-multi');
+              if (pillSingle && pillMulti) {
+                pillSingle.classList.remove('active');
+                pillMulti.classList.add('active');
+              }
+              document.getElementById('single-cell-block').style.display = 'none';
+              document.getElementById('multicell-block').style.display = 'block';
+              document.getElementById('mode').value = 'multicell';
+              single.required = false;
+              document.getElementById('cells-container').innerHTML = '';
+              const restoredNames = Array.isArray(saved.cellNames) ? saved.cellNames : [];
+              saved.cells.forEach((v, i) => {
+                addCell(false);
+                const rows = document.querySelectorAll('#cells-container .cell-row');
+                const row = rows[rows.length - 1];
+                const ta = row.querySelector('.cell-treatments');
+                ta.value = v || '';
+                ta._renderChipUI && ta._renderChipUI();
+                const nameEl = row.querySelector('.cell-name');
+                if (nameEl && restoredNames[i]) nameEl.value = restoredNames[i];
+              });
+              renumberCells();
+            } else {
+              single.value = saved.treatments || '';
+              single._renderChipUI && single._renderChipUI();
+            }
+
+            const banner = document.getElementById('restore-banner');
+            if (banner) {
+              const ago = Math.round((Date.now() - (saved.ts || Date.now())) / 60000);
+              banner.querySelector('.ts').textContent = ago < 1 ? 'just now' : `${ago} min ago`;
+              banner.style.display = 'flex';
+            }
+
+            // If a recent run failed, the CSV is still on disk — offer to reuse it.
+            try {
+              const fail = JSON.parse(sessionStorage.getItem('lifex_last_failed') || 'null');
+              if (fail && fail.job_id && (Date.now() - (fail.ts || 0)) < 30 * 60 * 1000) {
+                activateReuse(fail.job_id, saved.filename || '');
+              }
+            } catch (e) {}
+
+            updateStatus();
+          }
+
+          window.addEventListener('DOMContentLoaded', () => {
+            // If coming from "New analysis", clear all previous state
+            const params = new URLSearchParams(window.location.search);
+            if (params.has('new')) {
+              clearForm();
+              // Clear the URL parameter after processing
+              window.history.replaceState({}, document.title, window.location.pathname);
+            }
+
+            const single = document.getElementById('treatments');
+            if (single) bindAutoFormat(single);
+            restoreForm();
+            document.querySelector('form').addEventListener('submit', saveForm);
+          });
+
+          function clearInvalidState() {
+            document.querySelectorAll('.cell-row.invalid').forEach(r => r.classList.remove('invalid'));
+            const errBox = document.getElementById('multicell-error');
+            errBox.style.display = 'none';
+            errBox.textContent = '';
+          }
+
+          function showInlineError(msg) {
+            const errBox = document.getElementById('multicell-error');
+            errBox.innerHTML = '';
+            errBox.textContent = msg;
+            errBox.style.display = 'block';
+            errBox.style.background = 'rgba(255,100,103,0.1)';
+            errBox.style.borderColor = 'rgba(255,100,103,0.3)';
+            errBox.style.color = '#ffb4b9';
+            errBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+
+          function showOverrideWarning(msg) {
+            const errBox = document.getElementById('multicell-error');
+            errBox.innerHTML = '';
+            errBox.style.display = 'block';
+            errBox.style.background = 'rgba(255,213,128,0.1)';
+            errBox.style.borderColor = 'rgba(255,213,128,0.4)';
+            errBox.style.color = 'var(--warn, #fbbf24)';
+            const text = document.createElement('div');
+            text.textContent = msg;
+            const actions = document.createElement('div');
+            actions.style.cssText = 'margin-top:0.6rem; display:flex; gap:0.5rem; flex-wrap:wrap;';
+            const btnFix = document.createElement('button');
+            btnFix.type = 'button';
+            btnFix.textContent = 'Fix the cells';
+            btnFix.style.cssText = 'width:auto; margin:0; padding:0.3rem 0.7rem; font-size:0.78rem; background:transparent; color:var(--text); border:1px solid var(--border); border-radius:5px;';
+            btnFix.onclick = () => clearInvalidState();
+            const btnOverride = document.createElement('button');
+            btnOverride.type = 'button';
+            btnOverride.textContent = 'Run anyway';
+            btnOverride.style.cssText = 'width:auto; margin:0; padding:0.3rem 0.7rem; font-size:0.78rem; background:var(--warn, #fbbf24); color:#0f0f10; border:0; border-radius:5px; font-weight:600;';
+            btnOverride.onclick = () => {
+              const form = document.querySelector('form');
+              form.dataset.overrideDups = '1';
+              clearInvalidState();
+              form.requestSubmit();
+            };
+            actions.appendChild(btnFix);
+            actions.appendChild(btnOverride);
+            errBox.appendChild(text);
+            errBox.appendChild(actions);
+            errBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+
+          function updateStatus() {
+            const rows = document.querySelectorAll('#cells-container .cell-row');
+            const filled = Array.from(rows).filter(r => {
+              const ta = r.querySelector('textarea');
+              return ta && ta.value.trim().length > 0;
+            }).length;
+            const status = document.getElementById('cell-status');
+            const total = rows.length;
+
+            if (total === 0) {
+              status.textContent = 'Need 2 cells minimum — add some.';
+              status.style.color = 'var(--muted)';
+            } else if (filled < 2) {
+              const empty = total - filled;
+              status.textContent = filled === 0
+                ? `${total} empty cell${total === 1 ? '' : 's'} — add markets to run.`
+                : `${empty} empty cell${empty === 1 ? '' : 's'} — fill or remove.`;
+              status.style.color = 'var(--warn, #fbbf24)';
+            } else {
+              status.textContent = `${filled} cell${filled === 1 ? '' : 's'} ready`;
+              status.style.color = 'var(--ok, #12b76a)';
+            }
+
+            const addBtn = document.getElementById('add-cell-btn');
+            const atMax = total >= MAX_CELLS;
+            addBtn.disabled = atMax;
+            addBtn.style.opacity = atMax ? '0.4' : '1';
+            addBtn.style.cursor = atMax ? 'not-allowed' : 'pointer';
+            addBtn.textContent = atMax ? `+ Add cell (max ${MAX_CELLS})` : '+ Add cell';
+          }
+
+          function renumberCells() {
+            const rows = document.querySelectorAll('#cells-container .cell-row');
+            rows.forEach((row, i) => {
+              // Update the placeholder so the default "Cell N" still shows when
+              // the user hasn't typed a custom name.
+              const nameInput = row.querySelector('.cell-name');
+              if (nameInput) nameInput.placeholder = `Cell ${i + 1}`;
+              const ta = row.querySelector('textarea');
+              if (ta) ta.setAttribute('aria-label', `Cell ${i + 1} treated markets`);
+            });
+            updateStatus();
+          }
+
+          function removeCell(btn) {
+            const row = btn.closest('.cell-row');
+            row.classList.add('removing');
+            // Wait for animation, then drop from DOM and renumber.
+            setTimeout(() => {
+              row.remove();
+              renumberCells();
+              clearInvalidState();
+            }, 170);
+          }
+
+          function addCell(focus = true) {
+            const c = document.getElementById('cells-container');
+            if (c.querySelectorAll('.cell-row').length >= MAX_CELLS) return;
+            const div = document.createElement('div');
+            div.className = 'cell-row';
+            div.style.cssText = 'margin-bottom:0.7rem; padding:0.65rem; background:#0f0f10; border:1px solid var(--border); border-radius:8px;';
+            div.innerHTML = `
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem; gap:0.5rem;">
+                <input type="text" class="cell-name"
+                       placeholder=""
+                       style="width:auto; flex:1; max-width:240px; margin:0; padding:0.3rem 0.5rem;
+                              border:1px solid transparent; background:transparent; color:var(--text);
+                              border-radius:5px; font-size:0.85rem; font-weight:600;
+                              transition:background 120ms, border-color 120ms;"
+                       onfocus="this.style.background='#0a0a0f'; this.style.borderColor='var(--border)';"
+                       onblur="this.style.background='transparent'; this.style.borderColor='transparent';"
+                       title="Click to rename this cell">
+                <button type="button" class="cell-remove" onclick="removeCell(this)" title="Remove this cell"
+                        style="width:auto; margin:0; padding:0.2rem 0.55rem; background:transparent;
+                               color:var(--muted); border:1px solid var(--border); border-radius:5px;
+                               font-size:0.72rem; cursor:pointer; transition:color 120ms, border-color 120ms;"
+                        onmouseover="this.style.color='var(--error)'; this.style.borderColor='var(--error)';"
+                        onmouseout="this.style.color='var(--muted)'; this.style.borderColor='var(--border)';">
+                  Remove
+                </button>
+              </div>
+              <textarea class="cell-treatments" placeholder="State A&#10;State B" style="min-height:3.2rem;"
+                        oninput="onCellInput(this)"></textarea>
+              <div class="cell-inline-err">Empty cell — add at least one market or remove this row.</div>
+            `;
+            c.appendChild(div);
+            const ta = div.querySelector('textarea');
+            bindAutoFormat(ta);
+            renumberCells();
+            if (focus && ta) {
+              const wrap = ta.parentNode.querySelector('.market-input');
+              const tEl = wrap && wrap.querySelector('.typeahead');
+              (tEl || ta).focus();
+              lastFocusedTextarea = ta;
+            }
+          }
+
+          function onCellInput(ta) {
+            // Live state: clear invalid mark on edit, update counter.
+            const row = ta.closest('.cell-row');
+            if (row && row.classList.contains('invalid') && ta.value.trim()) {
+              row.classList.remove('invalid');
+              clearInvalidState();
+            }
+            // Any cell edit invalidates a previous "Run anyway" override.
+            const form = document.querySelector('form');
+            if (form) form.dataset.overrideDups = '';
+            updateStatus();
+          }
+
+          function toggleMulticell(on) {
+            const single = document.getElementById('treatments');
+            const c = document.getElementById('cells-container');
+
+            if (on) {
+              // ENTER multi-cell. Bring the single-mode content into Cell 1
+              // so the user doesn't lose what they already typed.
+              const carry = (single.value || '').split(/[,;\n]+/).map(s=>s.trim()).filter(Boolean);
+              // Always start with exactly 2 starter cells.
+              c.innerHTML = '';
+              addCell(false);
+              addCell(false);
+              if (carry.length) {
+                const firstTa = c.querySelector('.cell-treatments');
+                firstTa.value = carry.map(canonicalize).join('\n');
+                firstTa._renderChipUI && firstTa._renderChipUI();
+              }
+              // Drain the single textarea (hidden anyway).
+              single.value = '';
+              single._renderChipUI && single._renderChipUI();
+            } else {
+              // EXIT multi-cell. Merge all cell markets back into the single
+              // textarea (deduped, preserving order) so nothing is lost.
+              const seen = new Set();
+              const merged = [];
+              c.querySelectorAll('.cell-treatments').forEach(ta => {
+                ta.value.split(/[,;\n]+/).map(s=>s.trim()).filter(Boolean).forEach(m => {
+                  const k = m.toLowerCase();
+                  if (!seen.has(k)) { seen.add(k); merged.push(m); }
+                });
+              });
+              if (merged.length) {
+                // Merge into single (deduped against whatever's already there).
+                const cur = single.value.split('\n').map(s=>s.trim()).filter(Boolean);
+                const curSet = new Set(cur.map(s=>s.toLowerCase()));
+                const out = [...cur];
+                merged.forEach(m => {
+                  if (!curSet.has(m.toLowerCase())) { curSet.add(m.toLowerCase()); out.push(m); }
+                });
+                single.value = out.join('\n');
+                single._renderChipUI && single._renderChipUI();
+              }
+              c.innerHTML = '';
+            }
+
+            document.getElementById('single-cell-block').style.display = on ? 'none' : 'block';
+            document.getElementById('multicell-block').style.display = on ? 'block' : 'none';
+            document.getElementById('mode').value = on ? 'multicell' : 'single';
+            single.required = !on;
+            updateStatus();
+          }
+
+          // Validate + build cells_json on submit. Inline errors, no popups.
+          document.querySelector('form').addEventListener('submit', (ev) => {
+            if (document.getElementById('mode').value !== 'multicell') return;
+            clearInvalidState();
+
+            const rows = Array.from(document.querySelectorAll('#cells-container .cell-row'));
+            const parsed = rows.map(row => {
+              const ta = row.querySelector('textarea');
+              const items = ta.value.split(/[,;\n]+/).map(s => s.trim()).filter(Boolean);
+              return { row, ta, items };
+            });
+
+            // Mark empty rows invalid (but only block if it leaves us under 2 filled).
+            parsed.forEach(p => {
+              if (p.items.length === 0) p.row.classList.add('invalid');
+            });
+
+            const filled = parsed.filter(p => p.items.length > 0);
+            if (filled.length < 2) {
+              ev.preventDefault();
+              showInlineError(
+                rows.length < 2
+                  ? 'Add at least 2 cells to run a multi-cell experiment.'
+                  : `Need 2 cells with markets — you have ${filled.length}. Fill the empty one${filled.length === rows.length - 1 ? '' : 's'} or remove ${rows.length - filled.length === 1 ? 'it' : 'them'}.`
+              );
+              return;
+            }
+
+            // Cross-cell duplicate detection — warn + override (user choice).
+            const form = ev.target;
+            const overrideOK = form.dataset.overrideDups === '1';
+            const seen = new Map();
+            const dupes = [];
+            for (let i = 0; i < filled.length; i++) {
+              for (const m of filled[i].items) {
+                const key = m.toLowerCase();
+                if (seen.has(key) && seen.get(key) !== i) {
+                  dupes.push({ market: m, cellA: seen.get(key) + 1, cellB: i + 1, rowA: filled[seen.get(key)].row, rowB: filled[i].row });
+                }
+                seen.set(key, i);
+              }
+            }
+            if (dupes.length && !overrideOK) {
+              ev.preventDefault();
+              dupes.forEach(d => { d.rowA.classList.add('invalid'); d.rowB.classList.add('invalid'); });
+              const summary = dupes.slice(0, 3).map(d => `"${d.market}" (cell ${d.cellA} ↔ ${d.cellB})`).join(', ')
+                + (dupes.length > 3 ? `, +${dupes.length - 3} more` : '');
+              showOverrideWarning(
+                `${dupes.length} market${dupes.length === 1 ? ' is' : 's are'} in multiple cells: ${summary}. ` +
+                `GeoLiftMultiCell expects disjoint cells, so one cell's "treated" market is used as a control by another. ` +
+                `This usually inflates noise.`
+              );
+              return;
+            }
+
+            // Within-cell duplicates.
+            for (let i = 0; i < filled.length; i++) {
+              const dupSet = new Set();
+              for (const m of filled[i].items) {
+                const key = m.toLowerCase();
+                if (dupSet.has(key)) {
+                  ev.preventDefault();
+                  filled[i].row.classList.add('invalid');
+                  showInlineError(`Cell ${i + 1} lists "${m}" twice.`);
+                  return;
+                }
+                dupSet.add(key);
+              }
+            }
+
+            document.getElementById('cells_json').value = JSON.stringify(filled.map(p => p.items));
+            // Cell display names: user-entered value, or fall back to "Cell N".
+            const names = filled.map((p, i) => {
+              const nameEl = p.row.querySelector('.cell-name');
+              const v = (nameEl && nameEl.value || '').trim();
+              return v || `Cell ${i + 1}`;
+            });
+            document.getElementById('cell_names_json').value = JSON.stringify(names);
+          });
+        </script>
+
+          <div class="row" style="margin-top:1.1rem;">
+            <div>
+              <label for="start">Treatment start</label>
+              <input type="date" id="start" name="start" required>
+            </div>
+            <div>
+              <label for="end">Treatment end</label>
+              <input type="date" id="end" name="end" required>
+            </div>
+          </div>
+          <div id="date-hint" style="font-size:0.75rem; color:var(--muted); margin-top:0.4rem; display:none;"></div>
+
+        </div>
+      </section>
+
+      <!-- ───────────────── 03 · OPTIONAL SETTINGS ───────────────── -->
+      <details class="section">
+        <summary class="section-header" style="cursor:pointer; list-style:none; align-items:center;">
+          <span class="section-num">03</span>
+          <div class="section-title-wrap">
+            <div class="section-title">Optional settings</div>
+            <div class="section-sub">
+              Spend (fallback for IA-ROAS if no spend column mapped) · LTV multiplier (for IA-LTV:CAC) · Pre-MASE cutoff (ensemble eligibility for SCM/BSTS).
+            </div>
+          </div>
+          <span style="color:var(--muted); font-size:0.85rem; flex-shrink:0;">▾</span>
+        </summary>
+        <div class="section-body">
+          <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:0.65rem 0.85rem; margin-top:0.5rem;">
+            <div>
+              <label for="spend" style="font-size:0.78rem;">
+                Spend
+                <span class="tip" data-tip="Manual spend value used as IA-ROAS denominator if you didn't map a Spend column in section 01. Ignored when a spend column is mapped.">i</span>
+              </label>
+              <input type="text" id="spend" name="spend" placeholder="e.g. 1,000,000" class="scm-ctrl">
+            </div>
+            <div>
+              <label for="ltv" style="font-size:0.78rem;">
+                LTV multiplier
+                <span class="tip" data-tip="Multiplies incremental revenue to project lifetime value, then divides by spend to get IA-LTV:CAC.">i</span>
+              </label>
+              <input type="text" id="ltv" name="ltv" placeholder="e.g. 2.5" class="scm-ctrl">
+            </div>
+            <div>
+              <label for="mape_threshold" style="font-size:0.78rem;">
+                Pre-MASE cutoff
+                <span class="tip" data-tip="Ensemble eligibility gate for SCM &amp; BSTS. MASE = MAE / naive-last-value MAE (Hyndman 2006). MASE < 1 beats naive. Methods above this cutoff are excluded from the filtered average. DiD has its own gate (parallel-trends).">i</span>
+              </label>
+              <input type="text" id="mape_threshold" name="mape_threshold" class="scm-ctrl" placeholder="1.0" value="1.0">
+            </div>
+          </div>
+
+          <!-- Subgroup: SCM-specific knobs -->
+          <div style="margin-top:1.5rem; padding-top:1.25rem; border-top:1px solid var(--border);">
+            <div style="font-size:0.7rem; color:var(--muted); text-transform:uppercase; letter-spacing:0.08em; font-weight:600; margin-bottom:0.7rem;">
+              SCM configuration
+            </div>
+            <div class="scm-grid">
+              <!-- Alpha -->
+              <div>
+                <label class="scm-label" for="alpha">
+                  Alpha
+                  <span class="tip" data-tip="Significance level for hypothesis tests and confidence intervals. Default: 0.05">i</span>
+                </label>
+                <input type="text" id="alpha" name="alpha" class="scm-ctrl" placeholder="0.05" value="0.05">
+              </div>
+
+              <!-- Model -->
+              <div>
+                <label class="scm-label" for="scm_model">
+                  Model
+                  <span class="tip" data-tip="Augmentation applied on top of SCM weights. &quot;none&quot; = pure synthetic control (GeoLift default). &quot;ridge&quot; / &quot;elastic_net&quot; add a regularised outcome model.">i</span>
+                </label>
+                <select id="scm_model" name="scm_model" class="scm-ctrl">
+                  <option value="none" selected>none</option>
+                  <option value="ridge">ridge</option>
+                  <option value="elastic_net">elastic_net</option>
+                </select>
+              </div>
+
+              <!-- Inference -->
+              <div>
+                <label class="scm-label" for="scm_inference">
+                  Inference
+                  <span class="tip" data-tip="Conformal permutation inference (Chernozhukov et al. 2021) — the method used by GeoLift. Valid regardless of donor count.">i</span>
+                </label>
+                <select id="scm_inference" name="scm_inference" class="scm-ctrl">
+                  <option value="conformal" selected>conformal</option>
+                </select>
+              </div>
+
+              <!-- Test direction -->
+              <div>
+                <label class="scm-label" for="scm_stat_test">
+                  Test direction
+                  <span class="tip" data-tip="One-sided test for a positive effect (lift &gt; 0), one-sided for a negative effect (lift &lt; 0), or two-sided (Total).">i</span>
+                </label>
+                <select id="scm_stat_test" name="scm_stat_test" class="scm-ctrl">
+                  <option value="Positive">Positive</option>
+                  <option value="Negative" selected>Negative</option>
+                  <option value="Total">Total</option>
+                </select>
+              </div>
+
+              <!-- Fixed effects — full width row -->
+              <div style="grid-column:1/-1; display:flex; align-items:center; gap:0.4rem; padding-top:0.1rem;">
+                <input type="checkbox" id="scm_fixed_effects" name="scm_fixed_effects" value="true" checked
+                       style="width:14px; height:14px; cursor:pointer; flex-shrink:0; accent-color:var(--accent);">
+                <label for="scm_fixed_effects" style="margin:0; cursor:pointer; font-size:0.83rem; user-select:none;">Fixed effects</label>
+                <span class="tip" data-tip="Demeans the outcome before computing SCM weights. Removes time-invariant confounders. Usually recommended.">i</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <!-- ───────────────── STICKY CTA ───────────────── -->
+      <div class="cta-bar">
+        <button type="submit">Run analysis →</button>
+      </div>
+
+    </form>
+
     <p class="hint">
-      Required columns: <code>State</code>, <code>Day</code>, <code>Sales</code>.
-      Zip-level rows are summed to state × day. Only states with a full shared calendar are kept (36 states in typical extracts).
+      <strong>Tip.</strong> Geo-level CSVs (already aggregated) are fastest to balance.
+      Zip-level rows get summed to geo × date. Sparse-coverage geos are zero-filled to match the panel calendar.
       Large files may take up to a minute.
     </p>
   </div>

@@ -3,23 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>LifeX — Parallel Trends Diagnostic</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <title>Parallax — Parallel Trends Diagnostic</title>
   <style>
     :root {
-      --bg: #0f1419;
-      --card: #1a2332;
-      --card2: #1e2d42;
-      --border: #2d3a4d;
-      --text: #e8eef4;
-      --muted: #8b9cb3;
-      --accent: #4da3ff;
-      --ok: #10b981;
-      --warn: #f59e0b;
-      --err: #ef4444;
+      --bg: #000000;
+      --card: #0f0f10;
+      --card2: #0a0a0f;
+      --border: #1f1f21;
+      --text: #ebebeb;
+      --muted: #818181;
+      --accent: #027b8e;
+      --ok: #12b76a;
+      --warn: #fbbf24;
+      --err: #ff6467;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: "SF Pro Text", "Inter", system-ui, -apple-system, sans-serif;
+      font-family: Inter, system-ui, -apple-system, sans-serif;
       background: var(--bg); color: var(--text); min-height: 100vh; line-height: 1.6;
     }
     .wrap { max-width: 1080px; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
@@ -30,7 +33,7 @@
 
     /* ── Header ── */
     header {
-      background: linear-gradient(135deg, #1a2332, #0f1419);
+      background: linear-gradient(135deg, var(--card), var(--bg));
       border: 1px solid var(--border);
       border-radius: 16px;
       padding: 2.5rem 2rem;
@@ -45,7 +48,7 @@
 
     /* ── Summary explainer ── */
     .summary-box {
-      background: rgba(77,163,255,0.06);
+      background: rgba(2,123,142,0.06);
       border-left: 4px solid var(--accent);
       padding: 1.25rem 1.5rem;
       border-radius: 0 8px 8px 0;
@@ -55,7 +58,7 @@
     .summary-box h3 { font-size: 1rem; margin-bottom: 0.5rem; color: var(--text); }
     .summary-box b { color: var(--text); }
     code {
-      background: #0d1117; padding: 0.1em 0.4em;
+      background: #0f0f10; padding: 0.1em 0.4em;
       border-radius: 4px; font-size: 0.87em;
     }
 
@@ -114,10 +117,10 @@
       font-size: 0.9rem;
     }
     .callout b { color: var(--text); }
-    .callout-warning { background: rgba(245,158,11,0.08); border: 1px solid rgba(245,158,11,0.3); color: #fcd34d; }
-    .callout-success { background: rgba(16,185,129,0.08); border: 1px solid rgba(16,185,129,0.3); color: #6ee7b7; }
-    .callout-danger  { background: rgba(239,68,68,0.08);  border: 1px solid rgba(239,68,68,0.3);  color: #fca5a5; }
-    .callout-info    { background: rgba(77,163,255,0.08); border: 1px solid rgba(77,163,255,0.3); color: #93c5fd; }
+    .callout-warning { background: rgba(251,191,36,0.08); border: 1px solid rgba(251,191,36,0.3); color: #fcd34d; }
+    .callout-success { background: rgba(18,183,106,0.08); border: 1px solid rgba(18,183,106,0.3); color: #6ee7b7; }
+    .callout-danger  { background: rgba(255,100,103,0.08);  border: 1px solid rgba(255,100,103,0.3);  color: #fca5a5; }
+    .callout-info    { background: rgba(2,123,142,0.08); border: 1px solid rgba(2,123,142,0.3); color: #93c5fd; }
 
     /* ── Table ── */
     table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
@@ -133,7 +136,7 @@
       border-bottom: 2px solid var(--border);
     }
     tbody td { padding: 0.7rem 1rem; border-bottom: 1px solid var(--card2); }
-    tbody tr:hover { background: rgba(77,163,255,0.03); }
+    tbody tr:hover { background: rgba(2,123,142,0.03); }
     .status-pass { color: var(--ok); font-weight: 700; }
     .status-fail { color: var(--err); font-weight: 700; }
     .status-na   { color: var(--muted); }
@@ -145,18 +148,32 @@
       font-size: 0.78rem;
       font-weight: 700;
     }
-    .badge-pass { background: var(--ok);   color: #0a1628; }
+    .badge-pass { background: var(--ok);   color: #ffffff; }
     .badge-fail { background: var(--err);  color: white; }
 
     .legend { font-size: 0.82rem; color: var(--muted); margin-top: 0.5rem; }
+
+    .lifesight-brand {
+      display: inline-block; margin-bottom: 1.25rem;
+      opacity: 0.85; transition: opacity 120ms;
+    }
+    .lifesight-brand:hover { opacity: 1; }
+    .lifesight-brand img {
+      height: 22px; width: auto; display: block;
+      filter: brightness(0) invert(1);
+    }
   </style>
 </head>
 <body>
   <div class="wrap">
 
+    <a href="https://lifesight.io/" target="_blank" rel="noopener" class="lifesight-brand" title="Lifesight">
+      <img src="{{ url_for('static', filename='lifesight-logo.png') }}" alt="Lifesight">
+    </a>
+
     <div class="nav">
       <a href="{{ url_for('results', job_id=job_id) }}">← Back to results</a>
-      <a href="{{ url_for('index') }}">New analysis</a>
+      <a href="{{ url_for('index') }}" onclick="['lifex_form_state_v1','lifex_last_failed'].forEach(function(k){sessionStorage.removeItem(k)});">New analysis</a>
       <a href="{{ url_for('history') }}">History</a>
     </div>
 
