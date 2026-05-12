@@ -12,7 +12,7 @@ from lifex.core.data import GeoData
 from lifex.core.types import LiftEstimate
 from lifex.estimators.base import BaseEstimator
 from lifex.utils.statistics import block_bootstrap_ci
-from lifex.utils.time_series import mape
+from lifex.utils.time_series import mape, mase
 
 
 class DiDEstimator(BaseEstimator):
@@ -177,10 +177,13 @@ class DiDEstimator(BaseEstimator):
                 ctrl_pre_series = wide[0].values
                 pred = treated_pre.mean() + (ctrl_pre_series - ctrl_pre_series.mean())
                 mape_val = mape(treated_pre, pred)
+                mase_val = mase(treated_pre, pred)
             else:
                 mape_val = None
+                mase_val = None
         else:
             mape_val = None
+            mase_val = None
 
         pt_p = self._parallel_trends_p(panel)
 
@@ -209,6 +212,7 @@ class DiDEstimator(BaseEstimator):
             relative_ci_upper=float(rel_hi),
             p_value=p,
             pre_period_mape=mape_val,
+            pre_period_mase=mase_val,
             observed=observed_series,
             predicted=cf,
             pointwise_effect=pointwise,

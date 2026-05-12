@@ -1,7 +1,7 @@
 """LifeXExperiment: top-level orchestrator."""
 from __future__ import annotations
 
-from typing import Optional
+from typing import Callable, Optional
 
 from lifex.core.config import ExperimentConfig
 from lifex.core.data import GeoData
@@ -23,11 +23,29 @@ class LifeXExperiment:
         self._results: Optional[TriangulatedResult] = None
 
     # ------------------------------------------------------------------
-    def run(self) -> TriangulatedResult:
+    def run(self, on_phase: Optional[Callable[[str, str], None]] = None) -> TriangulatedResult:
+        """Run SCM, BSTS, DiD in sequence.
+
+        Parameters
+        ----------
+        on_phase
+            Optional callback ``(phase, status)`` invoked at each major
+            phase boundary. ``phase`` is one of ``"scm"``, ``"bsts"``,
+            ``"did"``, ``"secondary"``. ``status`` is ``"start"`` or
+            ``"done"``. Use this to drive a UI progress bar.
+        """
+        def _phase(p: str, s: str) -> None:
+            if on_phase:
+                try:
+                    on_phase(p, s)
+                except Exception:
+                    pass
+
         cfg = self.config
         estimates = []
 
         if cfg.run_scm:
+            _phase("scm", "start")
             self._scm = SCMEstimator(
                 method=cfg.scm_method,
                 ridge_alpha=cfg.scm_ridge_alpha,
@@ -35,14 +53,21 @@ class LifeXExperiment:
                 alpha=cfg.alpha,
                 augment=cfg.scm_augment,
                 l1_ratio=cfg.scm_l1_ratio,
+                lambda_min_ratio=cfg.scm_ridge_lambda_min_ratio,
+                n_lambda=cfg.scm_ridge_n_lambda,
+                min_1se=cfg.scm_ridge_min_1se,
+                holdout_length=cfg.scm_ridge_holdout_length,
+                en_cv_folds=cfg.scm_en_cv_folds,
             ).fit(self.data, cfg)
             try:
                 estimates.extend(self._scm.estimate())
             except Exception as e:
                 import warnings
                 warnings.warn(f"SCM failed: {e}")
+            _phase("scm", "done")
 
         if cfg.run_bsts:
+            _phase("bsts", "start")
             self._bsts = BSTSEstimator(
                 backend=cfg.bsts_backend,
                 nseasons=cfg.bsts_nseasons,
@@ -57,8 +82,10 @@ class LifeXExperiment:
             except Exception as e:
                 import warnings
                 warnings.warn(f"BSTS failed: {e}")
+            _phase("bsts", "done")
 
         if cfg.run_did:
+            _phase("did", "start")
             self._did = DiDEstimator(
                 cluster_se=cfg.did_cluster_se,
                 n_bootstrap=cfg.n_bootstrap,
@@ -69,6 +96,7 @@ class LifeXExperiment:
             except Exception as e:
                 import warnings
                 warnings.warn(f"DiD failed: {e}")
+            _phase("did", "done")
 
         secondary = {}
         for kpi in cfg.secondary_kpis:

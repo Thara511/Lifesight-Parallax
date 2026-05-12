@@ -75,20 +75,30 @@ class GeoData:
         col = y_col or self.y_col
         return self.df.pivot(index=self.time_col, columns=self.location_col, values=col)
 
-    def pre_post_split(self, treatment_start) -> tuple[pd.Index, pd.Index]:
-        """Return (pre_period, post_period) time indices given a treatment start."""
+    def pre_post_split(self, treatment_start, treatment_end=None) -> tuple[pd.Index, pd.Index]:
+        """Return (pre_period, post_period) time indices.
+
+        If ``treatment_end`` is provided, the post window is truncated at that
+        date (inclusive) — matching ``GeoLift::GeoLift``'s
+        ``dplyr::filter(time <= treatment_end_time)`` semantics.
+        """
         times = np.array(self.time_values)
         if isinstance(treatment_start, str) and not np.issubdtype(times.dtype, np.datetime64):
-            # try parse datetime panel
             try:
                 times = pd.to_datetime(times)
                 ts = pd.to_datetime(treatment_start)
+                te = pd.to_datetime(treatment_end) if treatment_end is not None else None
             except Exception:
                 ts = treatment_start
+                te = treatment_end
         else:
             ts = treatment_start
+            te = treatment_end
         pre = [t for t in times if t < ts]
-        post = [t for t in times if t >= ts]
+        if te is not None:
+            post = [t for t in times if ts <= t <= te]
+        else:
+            post = [t for t in times if t >= ts]
         return pd.Index(pre), pd.Index(post)
 
     def summary(self) -> pd.DataFrame:

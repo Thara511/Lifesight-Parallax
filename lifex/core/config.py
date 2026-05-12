@@ -29,14 +29,28 @@ class ExperimentConfig:
 
     # --- SCM config ---
     scm_method: Literal["augsynth", "basic_synth"] = "augsynth"
-    scm_ridge_alpha: float = 1.0
+    # Ridge regularization. ``None`` → CV-tune via augsynth's `cv_ridge`
+    # (lambda_max from SVD, geometric grid, rolling-origin holdout, 1-SE rule).
+    # Provide a float to override with a fixed lambda.
+    scm_ridge_alpha: Optional[float] = None
     scm_fixed_effects: bool = True
-    # Augmentation penalty for augsynth: "ridge" (L2) or "elastic_net" (L1+L2)
-    scm_augment: Literal["ridge", "elastic_net"] = "elastic_net"
+    # Augmentation penalty for augsynth:
+    #   "none"         → simplex SCM only (matches GeoLift ``model="none"``)
+    #   "ridge"        → augsynth ``progfunc="ridge"`` with CV-tuned lambda
+    #   "elastic_net"  → augsynth ``progfunc="en"`` (GeoLift ``model="EN"``)
+    scm_augment: Literal["none", "ridge", "elastic_net"] = "none"
     # L1 mix when scm_augment="elastic_net". Maps to glmnet's `alpha` and
     # sklearn's `l1_ratio`. GeoLift / augsynth's `fit_prog_reg` default is
     # alpha=1 → pure LASSO, so we default to 1.0 for GeoLift parity.
     scm_l1_ratio: float = 1.0
+    # CV knobs for the ridge augmentation lambda search (mirrors augsynth::cv_ridge).
+    scm_ridge_lambda_min_ratio: float = 1e-8
+    scm_ridge_n_lambda: int = 20
+    scm_ridge_min_1se: bool = True
+    scm_ridge_holdout_length: int = 1
+    # Number of CV folds for the elastic-net outcome model (matches glmnet
+    # ``cv.glmnet`` default of nfolds=10).
+    scm_en_cv_folds: int = 10
     # Inference method for SCM p-values and CIs:
     #   "conformal" → augsynth-style conformal permutation (Chernozhukov et al. 2021)
     #   "placebo"   → legacy donor-placebo permutation
@@ -44,6 +58,11 @@ class ExperimentConfig:
     scm_conformal_ns: int = 1000    # permutation draws for p-value
     scm_conformal_grid: int = 30    # h0 grid points for CI
     scm_conformal_ci_ns: int = 500  # permutation draws per grid point (CI)
+    # Test direction for one-sided vs two-sided inference:
+    #   "Positive" → one-sided test, H1: effect > 0 (lift is positive)
+    #   "Negative" → one-sided test, H1: effect < 0 (lift is negative)
+    #   "Total"    → two-sided test, H1: effect ≠ 0
+    scm_stat_test: Literal["Positive", "Negative", "Total"] = "Negative"
 
     # --- BSTS config ---
     bsts_backend: Literal["tfcausalimpact", "pycausalimpact", "causalpy"] = "tfcausalimpact"
