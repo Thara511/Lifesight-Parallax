@@ -1,5 +1,10 @@
 # LifeX — Triangulated Geo-Experiment Causal Inference
 
+> The library ships with a small web app called **Parallax** (in `web/`).
+> If you just want to run an experiment without writing Python, jump to
+> [Run Parallax locally](#run-parallax-locally).
+
+
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-yellow.svg)](https://opensource.org/licenses/Apache-2.0)
 
@@ -40,6 +45,50 @@ LifeX is **pure Python** — no R, no rpy2. The only optional heavyweight
 dependency is `tfcausalimpact`; if it is not installed, BSTS gracefully falls
 back to a Bayesian-Ridge counterfactual so the orchestrator still produces a
 posterior-style estimate.
+
+---
+
+## Run Parallax locally
+
+**Parallax** is the Flask web UI for LifeX — upload a CSV, map columns,
+define test markets, get triangulated lift. It's stateless: nothing is
+persisted to disk, so you can start it on any laptop in 30 seconds.
+
+```bash
+# 1. Clone + install
+git clone https://github.com/Lifesight-Software-Pvt-Ltd/lifex.git
+cd lifex
+pip install -e . && pip install -r requirements.txt
+
+# 2. Start the app
+cd web && python app.py
+
+# 3. Open http://localhost:5050 in your browser
+```
+
+That's it. Use `Ctrl+C` to stop. The app runs on Flask's dev server with
+auto-reload, so edits to templates / Python show up on refresh.
+
+### Run on another machine on your network
+
+Pass a `0.0.0.0` host so others on your LAN can hit it:
+
+```bash
+cd web && FLASK_RUN_HOST=0.0.0.0 FLASK_RUN_PORT=5050 flask --app app run
+# or directly:
+cd web && python -c "from app import app; app.run(host='0.0.0.0', port=5050)"
+```
+
+Then your teammates open `http://<your-machine-ip>:5050`.
+
+### Production-style local run (gunicorn)
+
+```bash
+cd web && gunicorn app:app --bind 0.0.0.0:5050 --workers 1 --threads 4 --timeout 600
+```
+
+Tougher under load than the dev server (no auto-reload). `--workers 1` is
+intentional — the in-memory `JOBS` dict isn't shared across workers.
 
 ---
 
