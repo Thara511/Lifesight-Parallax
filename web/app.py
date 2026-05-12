@@ -20,33 +20,58 @@ from parallel_trends import compute_parallel_trends_report
 from ranking import evaluate_method_quality, compute_filtered_ensemble
 
 BASE_DIR = Path(__file__).resolve().parent
-DATA_DIR = Path(os.environ.get("LIFEX_DATA_DIR", Path.home() / ".lifex")).expanduser()
-UPLOAD_DIR = DATA_DIR / "uploads"
-RESULTS_DIR = DATA_DIR / "results"
-HISTORY_FILE = DATA_DIR / "history.json"
-DATA_DIR.mkdir(parents=True, exist_ok=True)
+
+# Stateless mode: uploaded CSVs live in /tmp for the lifetime of a single job
+# and are deleted when the job finishes. Job state + results live entirely in
+# the in-memory JOBS dict — nothing persists across restarts.
+import tempfile
+from collections import OrderedDict
+
+UPLOAD_DIR = Path(tempfile.gettempdir()) / "parallax-uploads"
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 ALLOWED_EXT = {".csv"}
 MAX_CONTENT_LENGTH = 120 * 1024 * 1024  # 120 MB
 
+# Cap retained jobs (LRU) so memory doesn't grow without bound. Bumping this
+# only matters if you have lots of concurrent users sharing one dyno.
+JOBS_MAX = 50
+
 app = Flask(__name__)
-app.config["SECRET_KEY"] = os.environ.get("FLASK_SECRET_KEY", "dev-lifex-change-me")
+app.config["SECRET_KEY"] = os.environ.get("FLASK_SECRET_KEY", "dev-parallax-change-me")
 app.config["MAX_CONTENT_LENGTH"] = MAX_CONTENT_LENGTH
 
-# In-memory job status registry. Lost on restart, but jobs that finished
-# successfully are recoverable from history.json + RESULTS_DIR/<job_id>/meta.json.
-JOBS: dict[str, dict] = {}
+# In-memory job registry. OrderedDict gives LRU semantics on move_to_end.
+# Entry shape: {state, percent, message, name, started_at, updated_at,
+#               meta (when state=='done'), pt_report, pt_cells}.
+JOBS: "OrderedDict[str, dict]" = OrderedDict()
 JOBS_LOCK = threading.Lock()
 
 
 def _set_status(job_id: str, **fields) -> None:
     with JOBS_LOCK:
-        JOBS.setdefault(job_id, {}).update(fields)
+        if job_id not in JOBS:
+            JOBS[job_id] = {}
+            # LRU eviction.
+            while len(JOBS) > JOBS_MAX:
+                JOBS.popitem(last=False)
+        JOBS[job_id].update(fields)
         JOBS[job_id]["updated_at"] = time.time()
+        JOBS.move_to_end(job_id)  # mark as recently used
 
 
 def _get_status(job_id: str) -> dict:
     with JOBS_LOCK:
-        return dict(JOBS.get(job_id, {}))
+        if job_id not in JOBS:
+            return {}
+        JOBS.move_to_end(job_id)
+        # Only the status fields — not the full meta blob.
+        s = JOBS[job_id]
+        return {k: s[k] for k in ("state", "percent", "message", "name", "started_at", "updated_at") if k in s}
+
+
+def _get_job(job_id: str) -> dict:
+    with JOBS_LOCK:
+        return JOBS.get(job_id, {})
 
 
 def load_balanced_state_day_panel(
@@ -166,23 +191,6 @@ def detect_columns(df: pd.DataFrame) -> dict:
             "secondary_kpis": secondary,
         },
     }
-
-
-def load_history() -> list[dict]:
-    if HISTORY_FILE.is_file():
-        try:
-            with open(HISTORY_FILE, encoding="utf-8") as f:
-                return json.load(f)
-        except (json.JSONDecodeError, OSError):
-            return []
-    return []
-
-
-def save_history(record: dict) -> None:
-    history = load_history()
-    history.insert(0, record)  # newest first
-    with open(HISTORY_FILE, "w", encoding="utf-8") as f:
-        json.dump(history, f, indent=2, default=str)
 
 
 def parse_treatments(raw: str) -> list[str]:
@@ -332,7 +340,6 @@ def run_multicell_on_csv(
     end: str,
     spend: float | None,
     ltv: float | None,
-    out_dir: Path,
     alpha: float = 0.05,
     scm_augment: str = "none",
     scm_fixed_effects: bool = True,
@@ -372,7 +379,6 @@ def run_multicell_on_csv(
         spend_panel = balanced[[geo_col, date_col]].merge(sp, on=[geo_col, date_col], how="left")
         spend_panel[spend_col] = spend_panel[spend_col].fillna(0.0)
 
-    out_dir.mkdir(parents=True, exist_ok=True)
     cell_results: list[dict] = []
     k = len(cells)
     for i, cell_treats in enumerate(cells):
@@ -454,15 +460,10 @@ def run_multicell_on_csv(
         except Exception:
             cell_quality, cell_filtered = {}, {}
 
-        # Per-cell PT report stored separately (heavy: base64 plots).
-        if cell_pt_full is not None:
-            try:
-                pt_path = out_dir / f"parallel_trends_cell_{i+1}.json"
-                with open(pt_path, "w", encoding="utf-8") as f:
-                    json.dump(cell_pt_full, f, default=str)
-            except Exception:
-                pass
-
+        # Full per-cell PT report stays in memory — appended to cell_results
+        # for the bg worker to stash in JOBS (no disk persistence in stateless
+        # mode). The compact summary (cell_pt_summary) goes on the cell dict
+        # directly so the result page banner can read it.
         cell_results.append({
             "cell_idx": i + 1,
             "name": (cell_names[i] if cell_names and i < len(cell_names) and cell_names[i] else f"Cell {i + 1}"),
@@ -479,6 +480,10 @@ def run_multicell_on_csv(
             "ia_roas": ens.get("ia_roas"),
             "ia_ltv_cac": ens.get("ia_ltv_cac"),
             "concordance": ens.get("concordance"),
+            # Full per-cell PT report kept in memory under a "_pt_full" key —
+            # the bg worker promotes this to JOBS so /parallel-trends/cell/<i>
+            # can serve it without touching disk.
+            "_pt_full": cell_pt_full,
         })
 
     # ── Pairwise winner_declaration: same logic as GeoLiftMultiCell ──
@@ -541,8 +546,6 @@ def run_multicell_on_csv(
             "n_cells": k,
         },
     }
-    with open(out_dir / "meta.json", "w", encoding="utf-8") as f:
-        json.dump(meta, f, indent=2, default=str)
 
     _step(100, "Done.")
     return meta
@@ -555,7 +558,6 @@ def run_lifex_on_csv(
     end: str,
     spend: float | None,
     ltv: float | None,
-    out_dir: Path,
     alpha: float = 0.05,
     scm_augment: str = "none",
     scm_fixed_effects: bool = True,
@@ -569,6 +571,11 @@ def run_lifex_on_csv(
     mape_threshold: float = 1.0,
     job_id: str | None = None,
 ) -> dict:
+    """Run the full triangulation. Returns ``meta`` dict in-memory; nothing
+    is written to disk. The per-cell parallel-trends report (when produced)
+    is included under ``meta['parallel_trends_full']`` so the caller can
+    stash it in JOBS for the PT route to read.
+    """
     def _step(pct: int, msg: str) -> None:
         if job_id:
             _set_status(job_id, percent=pct, message=msg)
@@ -639,9 +646,6 @@ def run_lifex_on_csv(
 
     results = lifex.LifeXExperiment(data, config).run(on_phase=_on_phase)
     _step(70, "Building outputs…")
-    out_dir.mkdir(parents=True, exist_ok=True)
-    results.export(str(out_dir / "report.html"), format="html")
-    results.export(str(out_dir / "results.json"), format="json")
 
     sec_df = results.secondary_table()
     prof_df = results.profitability_table()
@@ -693,33 +697,26 @@ def run_lifex_on_csv(
         "incremental_spend": incremental_spend_info,  # GeoLift-style spend breakdown
         "charts": build_chart_payload(results, str(start)),
     }
-    with open(out_dir / "meta.json", "w", encoding="utf-8") as f:
-        json.dump(meta, f, indent=2, default=str)
 
     _step(85, "Computing parallel-trends diagnostic…")
-    # ── Parallel trends diagnostic (heavy, save separately) ─────────
+    pt_report_full = None
     try:
         # parallel_trends.py expects columns named State/Day/Sales — alias them.
         pt_input = balanced.rename(columns={
-            geo_col: "State",
-            date_col: "Day",
-            kpi_col: "Sales",
+            geo_col: "State", date_col: "Day", kpi_col: "Sales",
         })
-        pt_report = compute_parallel_trends_report(
+        pt_report_full = compute_parallel_trends_report(
             balanced_panel=pt_input,
             treatments=treatments,
             treatment_start=start,
             alpha=alpha,
         )
-        with open(out_dir / "parallel_trends.json", "w", encoding="utf-8") as f:
-            json.dump(pt_report, f, default=str)
-        # Keep a compact summary in meta for the main results page banner
         meta["parallel_trends_summary"] = {
-            "verdict": pt_report.get("verdict"),
-            "aggregate_p": pt_report.get("aggregate_p"),
-            "n_valid": pt_report.get("n_valid"),
-            "n_failing": pt_report.get("n_failing"),
-            "n_total_controls": pt_report.get("n_total_controls"),
+            "verdict": pt_report_full.get("verdict"),
+            "aggregate_p": pt_report_full.get("aggregate_p"),
+            "n_valid": pt_report_full.get("n_valid"),
+            "n_failing": pt_report_full.get("n_failing"),
+            "n_total_controls": pt_report_full.get("n_total_controls"),
         }
     except Exception as e:
         import warnings
@@ -739,8 +736,10 @@ def run_lifex_on_csv(
         import warnings
         warnings.warn(f"Method-quality ranking failed: {e}")
 
-    with open(out_dir / "meta.json", "w", encoding="utf-8") as f:
-        json.dump(meta, f, indent=2, default=str)
+    # Stash the full PT report on meta so the bg worker can hand it to JOBS
+    # for the /parallel-trends route to read. Not persisted to disk.
+    if pt_report_full is not None:
+        meta["_pt_report_full"] = pt_report_full
 
     _step(100, "Done.")
     return meta
@@ -751,34 +750,17 @@ def index():
     return render_template("index.html")
 
 
-def _resolve_reuse_upload(reuse_job_id: str) -> Path | None:
-    if not reuse_job_id or not re.match(r"^[a-f0-9-]{36}$", reuse_job_id):
-        return None
-    matches = sorted(UPLOAD_DIR.glob(f"{reuse_job_id}_*"))
-    return matches[0] if matches else None
-
-
 @app.post("/detect-locations")
 def detect_locations():
-    """Read CSV (newly uploaded OR a previously-stashed one referenced by
-    ``reuse_job_id``) and return distinct balanced-panel locations."""
+    """Read the uploaded CSV inline and return column metadata + suggested
+    mapping + balanced-panel summary. Stateless — nothing is saved to disk."""
     f = request.files.get("file")
-    reuse_job_id = request.form.get("reuse_job_id", "").strip()
-    src = None
-    fname = None
-    if f and f.filename:
-        if Path(f.filename).suffix.lower() not in ALLOWED_EXT:
-            return jsonify({"error": "not a CSV"}), 400
-        src = f.stream
-        fname = f.filename
-    elif reuse_job_id:
-        path = _resolve_reuse_upload(reuse_job_id)
-        if not path:
-            return jsonify({"error": "previous upload not found"}), 404
-        src = open(path, "rb")
-        fname = path.name
-    else:
+    if not f or not f.filename:
         return jsonify({"error": "no file"}), 400
+    if Path(f.filename).suffix.lower() not in ALLOWED_EXT:
+        return jsonify({"error": "not a CSV"}), 400
+    src = f.stream
+    fname = f.filename
     try:
         df = pd.read_csv(src)
         info = detect_columns(df)
@@ -845,21 +827,12 @@ def detect_locations():
 @app.post("/run")
 def run_analysis():
     f = request.files.get("file")
-    reuse_job_id = request.form.get("reuse_job_id", "").strip()
-    reused_path: Path | None = None
-    if (not f or not f.filename) and reuse_job_id:
-        reused_path = _resolve_reuse_upload(reuse_job_id)
-        if not reused_path:
-            flash("Previous upload no longer available — please re-upload your CSV.", "error")
-            return redirect(url_for("index"))
-    elif not f or not f.filename:
+    if not f or not f.filename:
         flash("Please choose a CSV file.", "error")
         return redirect(url_for("index"))
-    else:
-        ext = Path(f.filename).suffix.lower()
-        if ext not in ALLOWED_EXT:
-            flash("Only .csv files are supported.", "error")
-            return redirect(url_for("index"))
+    if Path(f.filename).suffix.lower() not in ALLOWED_EXT:
+        flash("Only .csv files are supported.", "error")
+        return redirect(url_for("index"))
 
     mode = request.form.get("mode", "single").strip()
     cells: list[list[str]] = []
@@ -966,22 +939,10 @@ def run_analysis():
     secondary_kpis = [c for c in secondary_kpis if c not in {geo_col, date_col, kpi_col, spend_col or ""}]
 
     job_id = str(uuid.uuid4())
-    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    if reused_path is not None:
-        # Copy stashed CSV under the new job_id so each run owns its file.
-        safe = reused_path.name.split("_", 1)[-1] if "_" in reused_path.name else reused_path.name
-        upload_path = UPLOAD_DIR / f"{job_id}_{safe}"
-        try:
-            import shutil
-            shutil.copyfile(reused_path, upload_path)
-        except Exception:
-            upload_path = reused_path  # fall back to direct read
-    else:
-        safe = secure_filename(f.filename) or "upload.csv"
-        upload_path = UPLOAD_DIR / f"{job_id}_{safe}"
-        f.save(upload_path)
-    out_dir = RESULTS_DIR / job_id
+    # Temp file for the duration of the job only; deleted after run finishes.
+    safe = secure_filename(f.filename) or "upload.csv"
+    upload_path = UPLOAD_DIR / f"{job_id}_{safe}"
+    f.save(upload_path)
 
     _set_status(
         job_id,
@@ -993,7 +954,7 @@ def run_analysis():
         try:
             if mode == "multicell":
                 meta = run_multicell_on_csv(
-                    upload_path, cells, start, end, spend, ltv, out_dir,
+                    upload_path, cells, start, end, spend, ltv,
                     alpha=alpha,
                     scm_augment=scm_augment,
                     scm_fixed_effects=scm_fixed_effects,
@@ -1008,34 +969,20 @@ def run_analysis():
                     cell_names=cell_names,
                     job_id=job_id,
                 )
-                # History: average lift = mean of per-cell SCM relative_effect
-                cell_lifts = [
-                    next((e["relative_effect"] for e in c["aggregate_estimates"] if e["method"] == "SCM"), None)
-                    for c in meta["cells"]
-                ]
-                cell_lifts = [x for x in cell_lifts if x is not None]
-                avg_lift = sum(cell_lifts) / len(cell_lifts) if cell_lifts else None
-                history_record = {
-                    "job_id": job_id, "name": analysis_name,
-                    "created_at": datetime.now(timezone.utc).isoformat(),
-                    "filename": safe,
-                    "treatments": treatments,  # flattened
-                    "cells": cells,
-                    "start": start, "end": end,
-                    "spend": spend, "ltv": ltv,
-                    "alpha": alpha,
-                    "scm_augment": scm_augment,
-                    "scm_fixed_effects": scm_fixed_effects,
-                    "scm_inference": scm_inference,
-                    "scm_stat_test": scm_stat_test,
-                    "mode": "multicell",
-                    "panel": meta.get("panel", {}),
-                    "average_lift": avg_lift, "median_lift": None,
-                    "ia_roas": None, "ia_ltv_cac": None,
-                }
+                # Promote per-cell PT reports from meta into JOBS for the
+                # /parallel-trends/cell/<i> route to read. Strip from meta so
+                # the result-page template doesn't carry the heavy blob.
+                pt_cells = {}
+                for c in meta.get("cells", []):
+                    pt_full = c.pop("_pt_full", None)
+                    if pt_full is not None:
+                        pt_cells[c["cell_idx"]] = pt_full
+                with JOBS_LOCK:
+                    JOBS[job_id]["meta"] = meta
+                    JOBS[job_id]["pt_cells"] = pt_cells
             else:
                 meta = run_lifex_on_csv(
-                    upload_path, treatments, start, end, spend, ltv, out_dir,
+                    upload_path, treatments, start, end, spend, ltv,
                     alpha=alpha,
                     scm_augment=scm_augment,
                     scm_fixed_effects=scm_fixed_effects,
@@ -1049,39 +996,23 @@ def run_analysis():
                     mape_threshold=mape_threshold,
                     job_id=job_id,
                 )
-                ens = meta.get("payload", {}).get("ensemble", {})
-                # Prefer filtered ensemble (excludes methods that fail their
-                # quality gate). Falls back to raw ensemble if ranking didn't run.
-                ens_f = meta.get("ensemble_filtered") or {}
-                avg_l = ens_f.get("average_lift") if ens_f.get("average_lift") is not None else ens.get("average_lift")
-                med_l = ens_f.get("median_lift")  if ens_f.get("median_lift")  is not None else ens.get("median_lift")
-                history_record = {
-                    "job_id": job_id, "name": analysis_name,
-                    "created_at": datetime.now(timezone.utc).isoformat(),
-                    "filename": safe,
-                    "treatments": treatments,
-                    "start": start, "end": end,
-                    "spend": spend, "ltv": ltv,
-                    "alpha": alpha,
-                    "scm_augment": scm_augment,
-                    "scm_fixed_effects": scm_fixed_effects,
-                    "scm_inference": scm_inference,
-                    "scm_stat_test": scm_stat_test,
-                    "mode": "single",
-                    "panel": meta.get("panel", {}),
-                    "average_lift": avg_l,
-                    "median_lift": med_l,
-                    "methods_included": ens_f.get("methods_included") or [],
-                    "methods_excluded": ens_f.get("methods_excluded") or [],
-                    "ia_roas": ens.get("ia_roas"),
-                    "ia_ltv_cac": ens.get("ia_ltv_cac"),
-                }
-            save_history(history_record)
+                pt_full = meta.pop("_pt_report_full", None)
+                with JOBS_LOCK:
+                    JOBS[job_id]["meta"] = meta
+                    if pt_full is not None:
+                        JOBS[job_id]["pt_report"] = pt_full
             _set_status(job_id, state="done", percent=100, message="Done.")
         except Exception as e:
             _set_status(job_id, state="failed", percent=100, message=str(e))
+        finally:
+            # Stateless mode — the uploaded CSV is no longer needed once the
+            # run completes (success or fail). Delete to free /tmp.
+            try:
+                upload_path.unlink(missing_ok=True)
+            except Exception:
+                pass
 
-    threading.Thread(target=_bg, name=f"lifex-{job_id[:8]}", daemon=True).start()
+    threading.Thread(target=_bg, name=f"parallax-{job_id[:8]}", daemon=True).start()
     return redirect(url_for("progress", job_id=job_id))
 
 
@@ -1099,10 +1030,8 @@ def job_status(job_id: str):
         return jsonify({"state": "invalid"}), 400
     s = _get_status(job_id)
     if not s:
-        # Process restarted or stale URL — recover from disk if results exist.
-        if (RESULTS_DIR / job_id / "meta.json").is_file():
-            return jsonify({"state": "done", "percent": 100, "message": "Done."})
-        return jsonify({"state": "unknown", "percent": 0, "message": "No status (server may have restarted)."})
+        return jsonify({"state": "unknown", "percent": 0,
+                        "message": "Job not found (server may have restarted)."})
     return jsonify(s)
 
 
@@ -1111,27 +1040,14 @@ def results(job_id: str):
     if not re.match(r"^[a-f0-9-]{36}$", job_id):
         flash("Invalid job id.", "error")
         return redirect(url_for("index"))
-    meta_path = RESULTS_DIR / job_id / "meta.json"
-    if not meta_path.is_file():
-        flash("Result not found (expired or invalid link).", "error")
+    job = _get_job(job_id)
+    meta = job.get("meta")
+    if not meta:
+        flash("Result no longer available (server restarted or memory evicted).", "error")
         return redirect(url_for("index"))
-    with open(meta_path, encoding="utf-8") as f:
-        meta = json.load(f)
     if meta.get("mode") == "multicell":
         return render_template("result_multicell.html", job_id=job_id, meta=meta)
     return render_template("result.html", job_id=job_id, meta=meta)
-
-
-@app.route("/results/<job_id>/download")
-def download_report(job_id: str):
-    if not re.match(r"^[a-f0-9-]{36}$", job_id):
-        flash("Invalid job id.", "error")
-        return redirect(url_for("index"))
-    path = RESULTS_DIR / job_id / "report.html"
-    if not path.is_file():
-        flash("Report not found.", "error")
-        return redirect(url_for("index"))
-    return send_file(path, as_attachment=True, download_name=f"lifex_report_{job_id[:8]}.html")
 
 
 @app.route("/results/<job_id>/parallel-trends")
@@ -1139,15 +1055,12 @@ def parallel_trends(job_id: str):
     if not re.match(r"^[a-f0-9-]{36}$", job_id):
         flash("Invalid job id.", "error")
         return redirect(url_for("index"))
-    pt_path = RESULTS_DIR / job_id / "parallel_trends.json"
-    meta_path = RESULTS_DIR / job_id / "meta.json"
-    if not pt_path.is_file() or not meta_path.is_file():
-        flash("Parallel trends report not available for this run.", "error")
+    job = _get_job(job_id)
+    pt = job.get("pt_report")
+    meta = job.get("meta")
+    if not pt or not meta:
+        flash("Parallel-trends report not available (job expired).", "error")
         return redirect(url_for("results", job_id=job_id))
-    with open(pt_path, encoding="utf-8") as f:
-        pt = json.load(f)
-    with open(meta_path, encoding="utf-8") as f:
-        meta = json.load(f)
     return render_template("parallel_trends.html", job_id=job_id, pt=pt, meta=meta)
 
 
@@ -1156,48 +1069,13 @@ def parallel_trends_cell(job_id: str, cell_idx: int):
     if not re.match(r"^[a-f0-9-]{36}$", job_id):
         flash("Invalid job id.", "error")
         return redirect(url_for("index"))
-    pt_path = RESULTS_DIR / job_id / f"parallel_trends_cell_{cell_idx}.json"
-    meta_path = RESULTS_DIR / job_id / "meta.json"
-    if not pt_path.is_file() or not meta_path.is_file():
-        flash(f"Parallel trends report not available for cell {cell_idx}.", "error")
+    job = _get_job(job_id)
+    pt = (job.get("pt_cells") or {}).get(cell_idx)
+    meta = job.get("meta")
+    if not pt or not meta:
+        flash(f"Parallel-trends report not available for cell {cell_idx} (job expired).", "error")
         return redirect(url_for("results", job_id=job_id))
-    with open(pt_path, encoding="utf-8") as f:
-        pt = json.load(f)
-    with open(meta_path, encoding="utf-8") as f:
-        meta = json.load(f)
     return render_template("parallel_trends.html", job_id=job_id, pt=pt, meta=meta, cell_idx=cell_idx)
-
-
-@app.route("/history")
-def history():
-    records = load_history()
-    return render_template("history.html", records=records)
-
-
-@app.route("/history/<job_id>/delete", methods=["POST"])
-def delete_history(job_id: str):
-    if not re.match(r"^[a-f0-9-]{36}$", job_id):
-        return jsonify({"ok": False, "error": "Invalid job id."}), 400
-    records = load_history()
-    before = len(records)
-    records = [r for r in records if r.get("job_id") != job_id]
-    if len(records) == before:
-        return jsonify({"ok": False, "error": "Record not found."}), 404
-    with open(HISTORY_FILE, "w", encoding="utf-8") as f:
-        json.dump(records, f, indent=2, default=str)
-    return jsonify({"ok": True, "remaining": len(records)})
-
-
-@app.route("/results/<job_id>/download.json")
-def download_json(job_id: str):
-    if not re.match(r"^[a-f0-9-]{36}$", job_id):
-        flash("Invalid job id.", "error")
-        return redirect(url_for("index"))
-    path = RESULTS_DIR / job_id / "results.json"
-    if not path.is_file():
-        flash("JSON not found.", "error")
-        return redirect(url_for("index"))
-    return send_file(path, as_attachment=True, download_name=f"lifex_results_{job_id[:8]}.json")
 
 
 if __name__ == "__main__":

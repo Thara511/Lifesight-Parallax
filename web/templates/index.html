@@ -309,8 +309,6 @@
       </a>
       <span class="brand-slash" aria-hidden="true">/</span>
       <span class="app-name">Parallax</span>
-      <div style="flex:1;"></div>
-      <a href="{{ url_for('history') }}" style="color:var(--accent); font-size:0.85rem; text-decoration:none; white-space:nowrap;">View history →</a>
     </div>
 
     <div style="margin-bottom:2rem;">
@@ -354,7 +352,6 @@
 
           <label class="file-drop" id="file-drop" for="file">
             <input type="file" id="file" name="file" accept=".csv" required onchange="onFileChange(this)">
-            <input type="hidden" id="reuse_job_id" name="reuse_job_id" value="">
             <div class="file-drop-icon">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
@@ -367,21 +364,6 @@
             </div>
             <div class="file-drop-hint">Up to 120 MB · zip- or geo-level rows both work</div>
           </label>
-
-          <div id="reuse-banner" style="display:none; margin-top:0.85rem; padding:0.7rem 0.9rem;
-                                         background:rgba(18,183,106,0.06);
-                                         border:1px solid rgba(18,183,106,0.25);
-                                         border-radius:8px; font-size:0.84rem;
-                                         color:var(--text);
-                                         align-items:center; justify-content:space-between; gap:0.75rem;">
-            <span>Reusing <strong id="reuse-fname">previous file</strong> from your last attempt.</span>
-            <button type="button" onclick="clearReuse()"
-                    style="width:auto; margin:0; padding:0.25rem 0.65rem; font-size:0.76rem;
-                           background:transparent; color:var(--muted);
-                           border:1px solid var(--border); border-radius:6px;">
-              Use a new file
-            </button>
-          </div>
 
           <div id="panel-info" style="display:none; margin-top:0.85rem; font-size:0.81rem; color:var(--muted);"></div>
 
@@ -946,11 +928,9 @@
             const currentSecondary = JSON.parse(document.getElementById('secondary_kpis').value || '[]');
             setSecondaryKpiOptions(numericCols.filter(c => !excl.has(c)), kpi, currentSecondary);
 
-            if (reDetect && (LAST_FILE || document.getElementById('reuse_job_id').value)) {
+            if (reDetect && LAST_FILE) {
               const fd = new FormData();
-              if (LAST_FILE) fd.append('file', LAST_FILE);
-              const reuse = document.getElementById('reuse_job_id').value;
-              if (reuse) fd.append('reuse_job_id', reuse);
+              fd.append('file', LAST_FILE);
               fd.append('geo_col',  document.getElementById('geo_col').value);
               fd.append('date_col', document.getElementById('date_col').value);
               fd.append('kpi_col',  document.getElementById('kpi_col').value);
@@ -1024,8 +1004,6 @@
             }
             LAST_FILE = f;
             updateDropzoneFilename(f.name);
-            // Picking a new file overrides any pending reuse.
-            clearReuse(/*silent*/ true);
             const fd = new FormData();
             fd.append('file', f);
             await detectFromFormData(fd);
@@ -1049,32 +1027,6 @@
             });
           })();
 
-          function activateReuse(jobId, filename) {
-            document.getElementById('reuse_job_id').value = jobId;
-            const fileInput = document.getElementById('file');
-            fileInput.required = false;
-            fileInput.value = '';            // visually empty — that's fine
-            const banner = document.getElementById('reuse-banner');
-            banner.querySelector('#reuse-fname').textContent = filename || 'previous file';
-            banner.style.display = 'flex';
-            // Pull location detection from the stashed file so chips work.
-            const fd = new FormData();
-            fd.append('reuse_job_id', jobId);
-            detectFromFormData(fd);
-          }
-
-          function clearReuse(silent) {
-            document.getElementById('reuse_job_id').value = '';
-            document.getElementById('file').required = true;
-            const banner = document.getElementById('reuse-banner');
-            banner.style.display = 'none';
-            if (!silent) {
-              DETECTED_LOCATIONS = [];
-              recanonicalizeAll();
-              document.getElementById('panel-info').style.display = 'none';
-            }
-          }
-
           // ── Save/restore form to survive failures and reloads ────────
           const FORM_KEY = 'lifex_form_state_v1';
 
@@ -1084,10 +1036,6 @@
             const cellNames = Array.from(document.querySelectorAll('#cells-container .cell-row .cell-name'))
               .map(el => el.value);
             const fileEl = document.getElementById('file');
-            const filename = (fileEl.files && fileEl.files[0] && fileEl.files[0].name)
-              || document.getElementById('reuse_job_id').value
-              || '';
-            // Pull the most recent filename if reusing.
             const fnameDisplay = (fileEl.files && fileEl.files[0] && fileEl.files[0].name) || null;
             return {
               name: document.getElementById('name').value,
@@ -1120,12 +1068,8 @@
           }
           function clearForm() {
             sessionStorage.removeItem(FORM_KEY);
-            sessionStorage.removeItem('lifex_last_failed');
             const banner = document.getElementById('restore-banner');
             if (banner) banner.style.display = 'none';
-            const reuseBanner = document.getElementById('reuse-banner');
-            if (reuseBanner) reuseBanner.style.display = 'none';
-            document.getElementById('reuse_job_id').value = '';
           }
           function restoreForm() {
             let saved;
@@ -1194,14 +1138,6 @@
               banner.querySelector('.ts').textContent = ago < 1 ? 'just now' : `${ago} min ago`;
               banner.style.display = 'flex';
             }
-
-            // If a recent run failed, the CSV is still on disk — offer to reuse it.
-            try {
-              const fail = JSON.parse(sessionStorage.getItem('lifex_last_failed') || 'null');
-              if (fail && fail.job_id && (Date.now() - (fail.ts || 0)) < 30 * 60 * 1000) {
-                activateReuse(fail.job_id, saved.filename || '');
-              }
-            } catch (e) {}
 
             updateStatus();
           }

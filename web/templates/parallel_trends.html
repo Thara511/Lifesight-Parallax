@@ -173,8 +173,7 @@
 
     <div class="nav">
       <a href="{{ url_for('results', job_id=job_id) }}">← Back to results</a>
-      <a href="{{ url_for('index') }}" onclick="['lifex_form_state_v1','lifex_last_failed'].forEach(function(k){sessionStorage.removeItem(k)});">New analysis</a>
-      <a href="{{ url_for('history') }}">History</a>
+      <a href="{{ url_for('index') }}" onclick="sessionStorage.removeItem('lifex_form_state_v1');">New analysis</a>
     </div>
 
     {% set cfg = meta.payload.config %}

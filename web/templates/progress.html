@@ -127,7 +127,7 @@
       <a class="btn btn-primary" id="view-btn" href="#">View results →</a>
       <a class="btn btn-ghost" id="edit-btn" href="{{ url_for('index') }}">Edit setup &amp; retry</a>
       <a class="btn btn-ghost" id="new-btn" href="{{ url_for('index') }}" style="display:none;"
-         onclick="['lifex_form_state_v1','lifex_last_failed'].forEach(function(k){sessionStorage.removeItem(k)});">New analysis</a>
+         onclick="sessionStorage.removeItem('lifex_form_state_v1');">New analysis</a>
     </div>
   </div>
 
@@ -191,18 +191,9 @@
           setTimeout(() => { window.location.href = "/results/" + JOB_ID; }, 800);
         } else if (j.state === "failed") {
           clearInterval(pollTimer);
-          // Remember the failed job so the setup page can offer to reuse the
-          // CSV (browsers can't programmatically re-fill a file input).
-          try {
-            sessionStorage.setItem("lifex_last_failed", JSON.stringify({
-              job_id: JOB_ID,
-              ts: Date.now(),
-              message: j.message || "",
-            }));
-          } catch (e) {}
           const errEl = document.getElementById("err");
           errEl.textContent = "Analysis failed: " + (j.message || "(no message)") +
-            "\n\nClick \"Edit setup & retry\" — your inputs and uploaded CSV are kept.";
+            "\n\nClick \"Edit setup & retry\" to re-upload your CSV and try again.";
           errEl.style.display = "block";
           document.getElementById("bar").style.background = "var(--err)";
           document.getElementById("view-btn").style.display = "none";
