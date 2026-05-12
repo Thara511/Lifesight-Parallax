@@ -615,24 +615,38 @@ class SCMEstimator(BaseEstimator):
 
     @staticmethod
     def _make_stat_func(stat_test: str = "Total"):
-        """Return GeoLift's ``type_of_test()`` stat function.
+        """Return the conformal-test stat function for the given ``stat_test``.
 
-        From `GeoLift/R/pre_test_power.R::type_of_test`:
-          - ``"Total"``    → ``sum(abs(x))`` (two-sided)
-          - ``"Negative"`` → ``-sum(x)`` (one-sided, HA: ATT < 0)
-          - ``"Positive"`` → ``sum(x)`` (one-sided, HA: ATT > 0)
+        Mapping:
+          - ``"Total"``    → ``|sum(x)|``     (two-sided treatment-effect test)
+          - ``"Negative"`` → ``-sum(x)``      (one-sided, HA: ATT < 0)
+          - ``"Positive"`` → ``sum(x)``       (one-sided, HA: ATT > 0)
 
         Augsynth's ``compute_permute_pval`` then computes
         ``mean(stat_func(observed_residuals) <= stat_func(permuted_residuals))``.
-        Signed stat_func gives a true one-sided p-value: small only when the
-        observed direction is extreme on the alternative side.
+
+        ``Negative`` / ``Positive`` match `GeoLift/R/pre_test_power.R::type_of_test`
+        exactly (signed sums).
+
+        **``Total`` deviates from GeoLift on purpose.** GeoLift / augsynth use
+        ``sum(|x|)`` for two-sided tests — a *dispersion-and-level* statistic
+        whose p-value treats noisy-but-zero-mean residuals as evidence against
+        the null. The resulting CI (inverting that test over h0) can fail to
+        contain the point estimate, which is mathematically incoherent for a
+        confidence interval on the ATT.
+
+        We use ``|sum(x)|`` (absolute value of the sum, the true treatment-
+        effect statistic). The CI is then guaranteed to contain the point
+        estimate. For exact GeoLift parity on the Total p-value, use Option B
+        in the README workaround (run Negative + Positive at α/2 and paste).
         """
         st = (stat_test or "Total").strip().lower()
         if st == "negative":
             return lambda x: float(-np.sum(x))
         if st == "positive":
             return lambda x: float(np.sum(x))
-        return lambda x: float(np.sum(np.abs(x)))  # "total" / fallback
+        # "total" / fallback — |sum(x)|, not sum(|x|).
+        return lambda x: float(abs(np.sum(x)))
 
     @staticmethod
     def _conformal_stat(x: np.ndarray, q: float = 1.0) -> float:
