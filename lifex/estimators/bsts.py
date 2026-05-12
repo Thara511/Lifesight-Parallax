@@ -10,7 +10,7 @@ from lifex.core.config import ExperimentConfig
 from lifex.core.data import GeoData
 from lifex.core.types import LiftEstimate
 from lifex.estimators.base import BaseEstimator
-from lifex.utils.time_series import mape, rmse, safe_correlation
+from lifex.utils.time_series import mape, mase, rmse, safe_correlation
 
 
 class BSTSEstimator(BaseEstimator):
@@ -204,6 +204,7 @@ class BSTSEstimator(BaseEstimator):
             p_value=result.get("p_value"),
             posterior_prob=result.get("posterior_prob"),
             pre_period_mape=mape(pre_obs, pre_pred),
+            pre_period_mase=mase(pre_obs, pre_pred),
             pre_period_rmse=rmse(pre_obs, pre_pred),
             pre_period_correlation=safe_correlation(pre_obs, pre_pred),
             observed=observed,

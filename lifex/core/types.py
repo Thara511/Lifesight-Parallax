@@ -33,6 +33,7 @@ class LiftEstimate:
 
     # Quality
     pre_period_mape: Optional[float] = None
+    pre_period_mase: Optional[float] = None  # Hyndman & Koehler 2006; <1 beats naive last-value
     pre_period_rmse: Optional[float] = None
     pre_period_correlation: Optional[float] = None
 
@@ -74,5 +75,6 @@ class LiftEstimate:
             "p_value": self.p_value,
             "posterior_prob": self.posterior_prob,
             "pre_period_mape": self.pre_period_mape,
+            "pre_period_mase": self.pre_period_mase,
             "significant": self.is_significant,
         }
