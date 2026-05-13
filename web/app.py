@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
+import numpy as np
 import pandas as pd
 from flask import Flask, flash, jsonify, redirect, render_template, request, send_file, url_for
 from werkzeug.utils import secure_filename
@@ -104,6 +105,213 @@ def load_balanced_state_day_panel(
     balanced = grid.merge(panel, on=[geo_col, date_col], how="left")
     balanced[y_col] = balanced[y_col].fillna(0.0)
     return balanced
+
+
+# ─── EDA / data-health diagnostics ────────────────────────────────────
+
+def compute_eda(
+    df_raw: pd.DataFrame,
+    balanced: pd.DataFrame,
+    geo_col: str,
+    date_col: str,
+    kpi_col: str,
+    treatments: list[str],
+    treatment_start: str,
+    z_threshold: float = 3.0,
+) -> dict:
+    """Build a data-health report so the user can see if test/control markets
+    are well-behaved enough for triangulation to be trusted.
+
+    Returns a dict with: ``panel``, ``per_market`` (sorted table rows),
+    ``test_vs_control`` (aggregate distributional comparison over the
+    pre-period), and ``flags`` (a list of {level, msg}).
+
+    All summary stats are computed over the **pre-treatment window only** so
+    that the injected lift can't pollute the donor-pool baseline.
+    """
+    treatments_set = {str(t) for t in treatments}
+    start_ts = pd.to_datetime(treatment_start)
+
+    bal = balanced.copy()
+    bal[date_col] = pd.to_datetime(bal[date_col])
+
+    pre = bal[bal[date_col] < start_ts]
+    post = bal[bal[date_col] >= start_ts]
+
+    n_days_total = int(bal[date_col].nunique())
+    n_days_pre = int(pre[date_col].nunique())
+    n_days_post = int(post[date_col].nunique())
+
+    # Per-market table — pre-period stats so donor health is judged fairly.
+    rows = []
+    raw = df_raw.copy()
+    raw[date_col] = pd.to_datetime(raw[date_col], errors="coerce")
+    raw_pre_counts = (
+        raw[raw[date_col] < start_ts]
+        .groupby(geo_col)[date_col]
+        .nunique()
+        .to_dict()
+    )
+
+    for geo, g in pre.groupby(geo_col):
+        y = g[kpi_col].astype(float).to_numpy()
+        n_obs = int(len(y))
+        n_obs_raw = int(raw_pre_counts.get(geo, 0))
+        n_missing = max(n_days_pre - n_obs_raw, 0)
+        mean = float(np.nanmean(y)) if n_obs else 0.0
+        std = float(np.nanstd(y, ddof=1)) if n_obs > 1 else 0.0
+        cv = float(std / mean) if mean > 0 else None
+        ymin = float(np.nanmin(y)) if n_obs else 0.0
+        ymax = float(np.nanmax(y)) if n_obs else 0.0
+        n_zero_neg = int(np.sum(y <= 0))
+        if std > 0:
+            z = (y - mean) / std
+            n_outliers = int(np.sum(np.abs(z) > z_threshold))
+        else:
+            n_outliers = 0
+        rows.append({
+            "market": str(geo),
+            "role": "test" if str(geo) in treatments_set else "control",
+            "n_obs_pre": n_obs,
+            "n_missing_pre": n_missing,
+            "mean": mean,
+            "std": std,
+            "cv": cv,
+            "min": ymin,
+            "max": ymax,
+            "n_outliers": n_outliers,
+            "n_zero_neg": n_zero_neg,
+        })
+
+    # Sort: test markets first (alpha), then controls by mean desc.
+    rows.sort(key=lambda r: (0 if r["role"] == "test" else 1, -r["mean"]))
+
+    test_rows = [r for r in rows if r["role"] == "test"]
+    ctrl_rows = [r for r in rows if r["role"] == "control"]
+
+    def _agg(group_rows):
+        if not group_rows:
+            return None
+        means = np.array([r["mean"] for r in group_rows], dtype=float)
+        stds = np.array([r["std"] for r in group_rows], dtype=float)
+        cvs = np.array([r["cv"] for r in group_rows if r["cv"] is not None], dtype=float)
+        return {
+            "n_markets": len(group_rows),
+            "mean_of_means": float(np.mean(means)) if len(means) else 0.0,
+            "median_of_means": float(np.median(means)) if len(means) else 0.0,
+            "mean_cv": float(np.mean(cvs)) if len(cvs) else None,
+            "total_outliers": int(sum(r["n_outliers"] for r in group_rows)),
+            "total_missing": int(sum(r["n_missing_pre"] for r in group_rows)),
+        }
+
+    test_agg = _agg(test_rows)
+    ctrl_agg = _agg(ctrl_rows)
+
+    # Test-composite vs control-composite trajectory correlation (pre-period).
+    # High correlation ⇒ control pool can plausibly track the test pool.
+    corr_test_vs_ctrl = None
+    if test_rows and ctrl_rows:
+        wide_pre = pre.pivot_table(
+            index=date_col, columns=geo_col, values=kpi_col, aggfunc="sum"
+        ).sort_index()
+        test_cols = [c for c in wide_pre.columns if str(c) in treatments_set]
+        ctrl_cols = [c for c in wide_pre.columns if str(c) not in treatments_set]
+        if test_cols and ctrl_cols and len(wide_pre) > 3:
+            t_series = wide_pre[test_cols].sum(axis=1).to_numpy()
+            c_series = wide_pre[ctrl_cols].sum(axis=1).to_numpy()
+            if np.std(t_series) > 0 and np.std(c_series) > 0:
+                corr_test_vs_ctrl = float(np.corrcoef(t_series, c_series)[0, 1])
+
+    # ── Health flags ──────────────────────────────────────────────────
+    flags: list[dict] = []
+
+    # Donor pool size
+    n_donors = len(ctrl_rows)
+    if n_donors >= 15:
+        flags.append({"level": "ok", "msg": f"Donor pool: {n_donors} control markets (strong)."})
+    elif n_donors >= 8:
+        flags.append({"level": "ok", "msg": f"Donor pool: {n_donors} control markets (adequate)."})
+    elif n_donors >= 4:
+        flags.append({"level": "warn", "msg": f"Donor pool: {n_donors} control markets (thin — SCM may overfit)."})
+    else:
+        flags.append({"level": "error", "msg": f"Donor pool: only {n_donors} controls. SCM/BSTS unreliable; consider more markets."})
+
+    # Pre/post split adequacy
+    if n_days_pre < 14:
+        flags.append({"level": "error", "msg": f"Pre-period only {n_days_pre} days — too short for stable SCM weights."})
+    elif n_days_pre < 30:
+        flags.append({"level": "warn", "msg": f"Pre-period {n_days_pre} days — borderline (recommend ≥30)."})
+    else:
+        flags.append({"level": "ok", "msg": f"Pre-period: {n_days_pre} days."})
+
+    if n_days_post < 7:
+        flags.append({"level": "warn", "msg": f"Post-period only {n_days_post} days — short windows widen CIs."})
+
+    # Missing data
+    total_missing = sum(r["n_missing_pre"] for r in rows)
+    total_expected = len(rows) * n_days_pre
+    pct_missing = (100.0 * total_missing / total_expected) if total_expected else 0.0
+    if pct_missing == 0:
+        flags.append({"level": "ok", "msg": "Panel fully balanced — no missing market-days."})
+    elif pct_missing < 2:
+        flags.append({"level": "warn", "msg": f"{pct_missing:.1f}% market-days missing (filled with 0)."})
+    else:
+        flags.append({"level": "error", "msg": f"{pct_missing:.1f}% market-days missing — gaps were zero-filled; may bias estimates."})
+
+    # Outliers
+    total_outliers_test = sum(r["n_outliers"] for r in test_rows)
+    total_outliers_ctrl = sum(r["n_outliers"] for r in ctrl_rows)
+    if total_outliers_test > 0:
+        flags.append({"level": "warn", "msg": f"Test markets have {total_outliers_test} pre-period outliers (|z|>{z_threshold}). Inspect before trusting lift."})
+    if total_outliers_ctrl > max(5, 0.02 * len(ctrl_rows) * n_days_pre):
+        flags.append({"level": "warn", "msg": f"Control pool has {total_outliers_ctrl} outliers — donor weights may be unstable."})
+
+    # Test vs control scale match
+    if test_agg and ctrl_agg and ctrl_agg["mean_of_means"] > 0:
+        ratio = test_agg["mean_of_means"] / ctrl_agg["mean_of_means"]
+        if 0.5 <= ratio <= 2.0:
+            flags.append({"level": "ok", "msg": f"Test mean is {ratio:.2f}× control mean (well-matched scale)."})
+        elif 0.2 <= ratio <= 5.0:
+            flags.append({"level": "warn", "msg": f"Test mean is {ratio:.2f}× control mean — scale mismatch, consider log-transform or per-capita."})
+        else:
+            flags.append({"level": "error", "msg": f"Test mean is {ratio:.2f}× control mean — extreme scale mismatch. SCM weights may degenerate."})
+
+    # Trajectory correlation
+    if corr_test_vs_ctrl is not None:
+        if corr_test_vs_ctrl >= 0.8:
+            flags.append({"level": "ok", "msg": f"Test ↔ control pre-period correlation: {corr_test_vs_ctrl:.2f} (donors track test well)."})
+        elif corr_test_vs_ctrl >= 0.5:
+            flags.append({"level": "warn", "msg": f"Test ↔ control pre-period correlation: {corr_test_vs_ctrl:.2f} (mediocre fit — check parallel trends)."})
+        else:
+            flags.append({"level": "error", "msg": f"Test ↔ control pre-period correlation: {corr_test_vs_ctrl:.2f} (donors don't track test — SCM unreliable)."})
+
+    # CV similarity (volatility match)
+    if test_agg and ctrl_agg and test_agg["mean_cv"] and ctrl_agg["mean_cv"]:
+        cv_ratio = test_agg["mean_cv"] / ctrl_agg["mean_cv"]
+        if 0.5 <= cv_ratio <= 2.0:
+            pass  # quiet OK — already get a corr flag
+        else:
+            flags.append({"level": "warn", "msg": f"Test/control volatility ratio: {cv_ratio:.2f} — different noise profiles."})
+
+    return {
+        "panel": {
+            "n_markets": len(rows),
+            "n_test": len(test_rows),
+            "n_control": len(ctrl_rows),
+            "n_days_total": n_days_total,
+            "n_days_pre": n_days_pre,
+            "n_days_post": n_days_post,
+            "pct_missing_pre": round(pct_missing, 2),
+            "z_threshold": z_threshold,
+        },
+        "per_market": rows,
+        "test_vs_control": {
+            "test": test_agg,
+            "control": ctrl_agg,
+            "pre_correlation": corr_test_vs_ctrl,
+        },
+        "flags": flags,
+    }
 
 
 # ─── Column auto-detection ────────────────────────────────────────────
@@ -342,6 +550,9 @@ def run_multicell_on_csv(
     ltv: float | None,
     alpha: float = 0.05,
     scm_augment: str = "none",
+    scm_conformal_ns: int = 1000,
+    scm_conformal_grid: int = 30,
+    scm_conformal_ci_ns: int = 500,
     scm_fixed_effects: bool = True,
     scm_inference: str = "conformal",
     scm_stat_test: str = "Negative",
@@ -411,6 +622,9 @@ def run_multicell_on_csv(
             scm_fixed_effects=scm_fixed_effects,
             scm_inference=scm_inference,  # type: ignore[arg-type]
             scm_stat_test=scm_stat_test,  # type: ignore[arg-type]
+            scm_conformal_ns=scm_conformal_ns,
+            scm_conformal_grid=scm_conformal_grid,
+            scm_conformal_ci_ns=scm_conformal_ci_ns,
         )
         results = lifex.LifeXExperiment(data, config).run()
 
@@ -535,6 +749,9 @@ def run_multicell_on_csv(
             "scm_fixed_effects": scm_fixed_effects,
             "scm_inference": scm_inference,
             "scm_stat_test": scm_stat_test,
+            "scm_conformal_ns": scm_conformal_ns,
+            "scm_conformal_grid": scm_conformal_grid,
+            "scm_conformal_ci_ns": scm_conformal_ci_ns,
             "ci_level_pct": int(round((1 - alpha) * 100)),
             "random_seed": 123,
         },
@@ -563,6 +780,9 @@ def run_lifex_on_csv(
     scm_fixed_effects: bool = True,
     scm_inference: str = "conformal",
     scm_stat_test: str = "Negative",
+    scm_conformal_ns: int = 1000,
+    scm_conformal_grid: int = 30,
+    scm_conformal_ci_ns: int = 500,
     geo_col: str = "State",
     date_col: str = "Day",
     kpi_col: str = "Sales",
@@ -627,6 +847,9 @@ def run_lifex_on_csv(
         scm_fixed_effects=scm_fixed_effects,
         scm_inference=scm_inference,  # type: ignore[arg-type]
         scm_stat_test=scm_stat_test,  # type: ignore[arg-type]
+        scm_conformal_ns=scm_conformal_ns,
+        scm_conformal_grid=scm_conformal_grid,
+        scm_conformal_ci_ns=scm_conformal_ci_ns,
     )
     _step(20, "Fitting SCM (synthetic control)…")
     # Per-estimator progress hooks. SCM is the longest (especially with
@@ -692,6 +915,16 @@ def run_lifex_on_csv(
         import warnings
         warnings.warn(f"CSV export failed: {e}")
 
+    # Data-health EDA — failures don't block the run; surface as flags.
+    try:
+        eda = compute_eda(
+            df_raw=df, balanced=balanced,
+            geo_col=geo_col, date_col=date_col, kpi_col=kpi_col,
+            treatments=treatments, treatment_start=start,
+        )
+    except Exception as exc:  # noqa: BLE001 — EDA is diagnostic, never fatal.
+        eda = {"error": f"{type(exc).__name__}: {exc}"}
+
     meta = {
         "panel": {
             "n_states": len(states),
@@ -712,6 +945,9 @@ def run_lifex_on_csv(
             "scm_fixed_effects": scm_fixed_effects,
             "scm_inference": scm_inference,
             "scm_stat_test": scm_stat_test,
+            "scm_conformal_ns": scm_conformal_ns,
+            "scm_conformal_grid": scm_conformal_grid,
+            "scm_conformal_ci_ns": scm_conformal_ci_ns,
             "random_seed": config.random_seed,
             "ci_level_pct": int(round((1 - alpha) * 100)),
         },
@@ -723,6 +959,7 @@ def run_lifex_on_csv(
         "profitability": profitability_rows,
         "incremental_spend": incremental_spend_info,  # GeoLift-style spend breakdown
         "charts": build_chart_payload(results, str(start)),
+        "eda": eda,
     }
 
     _step(85, "Computing parallel-trends diagnostic…")
@@ -937,6 +1174,21 @@ def run_analysis():
     if scm_stat_test not in {"Positive", "Negative", "Total"}:
         scm_stat_test = "Negative"
 
+    # Conformal-inference cost knobs (higher → tighter p-values / CIs, slower).
+    def _intf(name: str, default: int, lo: int, hi: int) -> int:
+        raw = request.form.get(name, "").strip()
+        if not raw:
+            return default
+        try:
+            v = int(float(raw))
+        except ValueError:
+            return default
+        return max(lo, min(hi, v))
+
+    scm_conformal_ns    = _intf("scm_conformal_ns",    1000, 50, 20000)
+    scm_conformal_grid  = _intf("scm_conformal_grid",    30,  5,   200)
+    scm_conformal_ci_ns = _intf("scm_conformal_ci_ns",  500, 50, 20000)
+
     # Pre-period MASE cutoff — eligibility gate for SCM/BSTS.
     # MASE = MAE / naive-last-value MAE; <1 beats naive, default 1.0.
     # (Form field still named mape_threshold for backward compat.)
@@ -987,6 +1239,9 @@ def run_analysis():
                     scm_fixed_effects=scm_fixed_effects,
                     scm_inference=scm_inference,
                     scm_stat_test=scm_stat_test,
+                    scm_conformal_ns=scm_conformal_ns,
+                    scm_conformal_grid=scm_conformal_grid,
+                    scm_conformal_ci_ns=scm_conformal_ci_ns,
                     geo_col=geo_col,
                     date_col=date_col,
                     kpi_col=kpi_col,
@@ -1015,6 +1270,9 @@ def run_analysis():
                     scm_fixed_effects=scm_fixed_effects,
                     scm_inference=scm_inference,
                     scm_stat_test=scm_stat_test,
+                    scm_conformal_ns=scm_conformal_ns,
+                    scm_conformal_grid=scm_conformal_grid,
+                    scm_conformal_ci_ns=scm_conformal_ci_ns,
                     geo_col=geo_col,
                     date_col=date_col,
                     kpi_col=kpi_col,
