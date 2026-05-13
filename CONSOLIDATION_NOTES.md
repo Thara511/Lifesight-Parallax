@@ -46,10 +46,10 @@ dict carries `_html_bytes`, `_csv_bytes`, and `eda` keys. Smoke tests pass
 
 ## Outstanding work (carried over from the handoff)
 
-1. **Finish download routes.** `meta["_html_bytes"]` and `meta["_csv_bytes"]`
-   are populated; `/download/html/<job_id>`, `/download/json/<job_id>`, and
-   `/download/csv/<job_id>` route handlers still need wiring (~15 lines).
-   `result.html` already references these endpoint names.
+1. ~~Finish download routes.~~ ✓ Done in commit `0917cf1`. Three handlers
+   wired (`download_report` / `download_json` / `download_csv`), end-to-end
+   tested on a synthetic panel, and the three action buttons restored on
+   `result.html`.
 2. **Branch split decision.** `fix/logic-cleanup` currently carries Phase 1
    (logic fixes) + Phase 2 (market design) + EDA + conformal UI. Consider
    splitting into separate PRs for cleanliness, or ship as one.
