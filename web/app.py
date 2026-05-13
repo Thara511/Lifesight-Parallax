@@ -667,6 +667,31 @@ def run_lifex_on_csv(
         _row(e) for e in results.primary_estimates if id(e) not in aggregate_ids
     ]
 
+    # ── Build downloadable artifacts via lifex.reporting.export ─────
+    # Stash bytes on meta so /download/* routes can serve them later.
+    # Falls back gracefully if export raises (broken backend / missing dep).
+    html_bytes: Optional[bytes] = None
+    csv_bytes: Optional[bytes] = None
+    try:
+        import tempfile as _tf
+        with _tf.NamedTemporaryFile(suffix=".html", delete=False) as _h:
+            results.export(_h.name, "html")
+            _h.seek(0)
+            html_bytes = Path(_h.name).read_bytes()
+            Path(_h.name).unlink(missing_ok=True)
+    except Exception as e:
+        import warnings
+        warnings.warn(f"HTML export failed: {e}")
+    try:
+        import tempfile as _tf
+        with _tf.NamedTemporaryFile(suffix=".csv", delete=False) as _c:
+            results.export(_c.name, "csv")
+            csv_bytes = Path(_c.name).read_bytes()
+            Path(_c.name).unlink(missing_ok=True)
+    except Exception as e:
+        import warnings
+        warnings.warn(f"CSV export failed: {e}")
+
     meta = {
         "panel": {
             "n_states": len(states),
@@ -679,6 +704,8 @@ def run_lifex_on_csv(
             "kpi_col": kpi_col,
             "secondary_kpis": secondary_kpis or [],
         },
+        "_html_bytes": html_bytes,
+        "_csv_bytes": csv_bytes,
         "knobs": {
             "alpha": alpha,
             "scm_augment": scm_augment,
@@ -1076,6 +1103,235 @@ def parallel_trends_cell(job_id: str, cell_idx: int):
         flash(f"Parallel-trends report not available for cell {cell_idx} (job expired).", "error")
         return redirect(url_for("results", job_id=job_id))
     return render_template("parallel_trends.html", job_id=job_id, pt=pt, meta=meta, cell_idx=cell_idx)
+
+
+# ───────────────────────────────────────────────────────────────────────
+# Market Design — pre-experiment workflow.
+#
+# Wraps four pure-library entry points behind a single page:
+#   * ``MarketSelector``      → rank candidate (treatment, control) splits
+#   * ``PowerAnalysis``       → frequentist + SCM power curves for the pick
+#   * ``PrePeriodValidator``  → correlation, parallel trends, stationarity
+#   * ``SCMDiagnostics``      → fit ranking, heteroskedasticity, design
+#                                 adequacy ("ok / warn / fail") for the pick
+#
+# All four come from ``lifex.*``. The result is rendered inline (no jobs
+# queue — these all complete in seconds for typical state-day panels).
+# ───────────────────────────────────────────────────────────────────────
+
+
+def _row_to_jsonable(d):
+    """numpy / pandas scalars → Python primitives so jsonify is happy."""
+    out = {}
+    for k, v in d.items():
+        if hasattr(v, "item"):
+            try:
+                out[k] = v.item()
+                continue
+            except Exception:
+                pass
+        if isinstance(v, float) and (v != v or v in (float("inf"), float("-inf"))):
+            out[k] = None
+        else:
+            out[k] = v
+    return out
+
+
+@app.route("/design")
+def design_page():
+    return render_template("design.html")
+
+
+@app.post("/design/run")
+def design_run():
+    """Single endpoint that runs market selection + (for the top
+    candidate) power analysis, pre-period validation, and SCM
+    diagnostics. Returns JSON consumed by ``design.html``."""
+    f = request.files.get("file")
+    if not f or not f.filename:
+        return jsonify({"error": "no file"}), 400
+    if Path(f.filename).suffix.lower() not in ALLOWED_EXT:
+        return jsonify({"error": "not a CSV"}), 400
+
+    try:
+        df = pd.read_csv(f.stream)
+        info = detect_columns(df)
+        sug = info["suggested"]
+        geo_col   = (request.form.get("geo_col")   or sug.get("geo")   or "State")
+        date_col  = (request.form.get("date_col")  or sug.get("date")  or "Day")
+        kpi_col   = (request.form.get("kpi_col")   or sug.get("kpi")   or "Sales")
+
+        balanced = load_balanced_state_day_panel(df, geo_col=geo_col, date_col=date_col, y_col=kpi_col)
+
+        # Design knobs (with sensible defaults).
+        try:
+            treatment_periods = int(request.form.get("treatment_periods", "28"))
+        except ValueError:
+            treatment_periods = 28
+        try:
+            n_test_markets_raw = (request.form.get("n_test_markets") or "1,2,3").strip()
+            n_test_markets = [int(x.strip()) for x in n_test_markets_raw.split(",") if x.strip()]
+            if not n_test_markets:
+                n_test_markets = [1, 2, 3]
+        except ValueError:
+            n_test_markets = [1, 2, 3]
+        try:
+            target_effect = float(request.form.get("target_effect", "0.10"))
+        except ValueError:
+            target_effect = 0.10
+        try:
+            cpic = float(request.form.get("cpic", "0") or 0)
+        except ValueError:
+            cpic = 0.0
+        try:
+            alpha = float(request.form.get("alpha", "0.10"))
+        except ValueError:
+            alpha = 0.10
+        try:
+            max_combos = int(request.form.get("max_combinations", "30"))
+        except ValueError:
+            max_combos = 30
+        try:
+            lookback_window = int(request.form.get("lookback_window", "1"))
+        except ValueError:
+            lookback_window = 1
+
+        # ── Build GeoData ────────────────────────────────────────
+        gd = lifex.GeoData(
+            df=balanced,
+            location_col=geo_col,
+            time_col=date_col,
+            y_col=kpi_col,
+        )
+
+        # ── 1. Market selection (rank candidate splits) ──────────
+        selector = lifex.MarketSelector(
+            data=gd,
+            treatment_periods=treatment_periods,
+            n_test_markets=n_test_markets,
+            target_effect_size=target_effect,
+            cpic=cpic,
+            alpha=alpha,
+            max_combinations_per_k=max_combos,
+            lookback_window=lookback_window,
+        )
+        sel_result = selector.run()
+        ranked = []
+        for c in sel_result.ranked_candidates:
+            ranked.append({
+                "rank": c.rank,
+                "treatment": c.treatment_locations,
+                "n_treatment": len(c.treatment_locations),
+                "n_control": len(c.control_locations),
+                "mde": None if not (c.mde == c.mde) or c.mde == float("inf") else float(c.mde),
+                "power_at_target": float(c.power_at_target) if c.power_at_target == c.power_at_target else None,
+                "pre_period_mape": float(c.pre_period_mape) if c.pre_period_mape == c.pre_period_mape else None,
+                "pre_period_correlation": float(c.pre_period_correlation) if c.pre_period_correlation == c.pre_period_correlation else None,
+                "investment_needed": (None if c.investment_needed == float("inf")
+                                      else float(c.investment_needed)),
+                "abs_lift_in_zero": (None if not (c.abs_lift_in_zero == c.abs_lift_in_zero)
+                                     else float(c.abs_lift_in_zero)),
+            })
+
+        if not sel_result.best_candidate:
+            return jsonify({
+                "selection": {"ranked": [], "metadata": sel_result.metadata},
+                "error": "Market selection returned no candidates — check the panel and parameters.",
+            })
+
+        best = sel_result.best_candidate
+        best_treatment = list(best.treatment_locations)
+
+        # ── 2. Power analysis on the winning candidate ───────────
+        power = lifex.PowerAnalysis(
+            data=gd,
+            treatment_locations=best_treatment,
+            treatment_periods=treatment_periods,
+            alpha=alpha,
+        )
+        try:
+            power_summary = power.summary()
+            power_rows = [_row_to_jsonable(r._asdict() if hasattr(r, "_asdict") else dict(r))
+                          for _, r in power_summary.iterrows()]
+        except Exception as e:
+            power_rows = []
+            power_err = str(e)
+        else:
+            power_err = None
+
+        # ── 3. PrePeriodValidator ────────────────────────────────
+        # Validator wants a treatment_start_time on the ExperimentConfig.
+        # Use the start of the proposed test window.
+        all_times = sorted(balanced[date_col].unique())
+        if len(all_times) < treatment_periods + 5:
+            return jsonify({"error": "Not enough time periods for design (need pre + post)."}), 400
+        treatment_start = all_times[-treatment_periods]
+        validator_cfg = lifex.ExperimentConfig(
+            treatment_locations=best_treatment,
+            treatment_start_time=treatment_start,
+            treatment_end_time=all_times[-1],
+            primary_kpi=kpi_col,
+        )
+        try:
+            v = lifex.PrePeriodValidator().run(gd, validator_cfg)
+            validator = {
+                "correlation": float(v["correlation"]) if v["correlation"] == v["correlation"] else None,
+                "parallel_trends_p": float(v["parallel_trends_p"]) if v["parallel_trends_p"] == v["parallel_trends_p"] else None,
+                "stationarity_treated": {
+                    k: (float(val) if val == val else None)
+                    for k, val in v["stationarity_treated"].items()
+                },
+            }
+        except Exception as e:
+            validator = {"error": str(e)}
+
+        # ── 4. SCM diagnostics on the winning candidate ──────────
+        try:
+            scm = lifex.SCMEstimator(alpha=alpha).fit(gd, validator_cfg)
+            scm.estimate()
+            diag = lifex.SCMDiagnostics(scm)
+            rank_df = diag.rank_fits()
+            hetero_df = diag.heteroskedasticity_report()
+            adequacy = diag.test_period_adequacy().to_dict()
+            scm_diagnostics = {
+                "rank_fits": [_row_to_jsonable(r) for r in rank_df.to_dict(orient="records")],
+                "heteroskedasticity": [_row_to_jsonable(r) for r in hetero_df.to_dict(orient="records")],
+                "adequacy": _row_to_jsonable(adequacy),
+            }
+        except Exception as e:
+            scm_diagnostics = {"error": str(e)}
+
+        return jsonify({
+            "panel": {
+                "n_locations": int(balanced[geo_col].nunique()),
+                "n_days": int(balanced[date_col].nunique()),
+                "date_min": str(pd.to_datetime(all_times[0]).date()),
+                "date_max": str(pd.to_datetime(all_times[-1]).date()),
+                "geo_col": geo_col, "date_col": date_col, "kpi_col": kpi_col,
+            },
+            "knobs": {
+                "treatment_periods": treatment_periods,
+                "n_test_markets": n_test_markets,
+                "target_effect": target_effect,
+                "alpha": alpha,
+                "lookback_window": lookback_window,
+                "max_combinations": max_combos,
+                "treatment_start": str(pd.to_datetime(treatment_start).date()),
+            },
+            "selection": {
+                "ranked": ranked,
+                "best": {
+                    "treatment": best_treatment,
+                    "control_n": len(best.control_locations),
+                },
+                "metadata": sel_result.metadata,
+            },
+            "power": {"rows": power_rows, "error": power_err},
+            "validator": validator,
+            "scm_diagnostics": scm_diagnostics,
+        })
+    except Exception as e:
+        return jsonify({"error": f"{type(e).__name__}: {e}"}), 400
 
 
 if __name__ == "__main__":

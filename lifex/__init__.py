@@ -13,6 +13,11 @@ from lifex.core.types import LiftEstimate
 from lifex.estimators.scm import SCMEstimator
 from lifex.estimators.bsts import BSTSEstimator
 from lifex.estimators.did import DiDEstimator
+from lifex.estimators.scm_diagnostics import (
+    SCMDiagnostics,
+    DesignAdequacy,
+    HeteroResult,
+)
 from lifex.orchestrator.experiment import LifeXExperiment
 from lifex.orchestrator.triangulation import TriangulatedResult
 from lifex.pretest.market_selection import MarketSelector, MarketSelectionResult, MarketCandidate
@@ -32,6 +37,9 @@ __all__ = [
     "SCMEstimator",
     "BSTSEstimator",
     "DiDEstimator",
+    "SCMDiagnostics",
+    "DesignAdequacy",
+    "HeteroResult",
     "MarketSelector",
     "MarketSelectionResult",
     "MarketCandidate",

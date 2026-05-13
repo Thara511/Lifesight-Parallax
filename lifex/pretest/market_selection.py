@@ -22,6 +22,13 @@ class MarketCandidate:
     pre_period_mape: float
     pre_period_correlation: float
     investment_needed: float
+    # Mean absolute lift detected when the true effect is zero, averaged
+    # over a multi-window lookback simulation. Lower = better. NaN when
+    # ``lookback_window=1`` (the metric is uninformative on a single
+    # window). See patches/geolift/PATCH_NOTES_LIFEX.md §3 for why this
+    # is computed as ``mean(|detected_lift_i|)`` and not
+    # ``|mean(detected_lift)|`` (the GeoLift bug we patch upstream).
+    abs_lift_in_zero: float = float("nan")
     rank: int = 0
 
 
@@ -47,6 +54,7 @@ class MarketSelector:
         alpha: float = 0.10,
         max_combinations_per_k: int = 30,
         random_seed: int = 42,
+        lookback_window: int = 1,
     ):
         self.data = data
         self.treatment_periods = treatment_periods
@@ -57,6 +65,10 @@ class MarketSelector:
         self.alpha = alpha
         self.max_combinations_per_k = max_combinations_per_k
         self.rng = np.random.default_rng(random_seed)
+        # Number of trailing pseudo-experiment windows used to compute
+        # ``abs_lift_in_zero`` for each candidate. ``lookback_window=1``
+        # disables the multi-window simulation (default; cheap).
+        self.lookback_window = max(1, int(lookback_window))
 
     # ------------------------------------------------------------------
     def _power_for_candidate(
@@ -109,6 +121,59 @@ class MarketSelector:
         return curve, mde, power_at_target, pre_mape
 
     # ------------------------------------------------------------------
+    def _abs_lift_in_zero(
+        self,
+        treatment: list[str],
+        control: list[str],
+        wide: pd.DataFrame,
+        all_times: list,
+    ) -> float:
+        """Mean absolute lift detected over ``lookback_window`` rolling
+        pseudo-experiment windows when the true effect is exactly zero.
+
+        Implements the patched aggregation from
+        ``patches/geolift/PATCH_NOTES_LIFEX.md`` §3:
+
+        * **Wrong**:  ``|mean_w(detected_lift_w)|`` — positive and negative
+          per-window errors cancel, so a candidate that swings ±15% across
+          windows looks great.
+        * **Right**: ``mean_w(|detected_lift_w|)`` — every window
+          contributes its absolute error.
+
+        The injected effect is 0 (no manipulation), so ``detected_lift_w``
+        IS the absolute error of the SCM fit on window w.
+        """
+        if self.lookback_window <= 1:
+            return float("nan")
+
+        T = len(all_times)
+        Tp = self.treatment_periods
+        per_window_abs: list[float] = []
+        for offset in range(self.lookback_window):
+            end = T - offset
+            start_post = end - Tp
+            if start_post < 5:
+                break  # not enough pre-period left
+            post_idx_w = all_times[start_post:end]
+            pre_idx_w = all_times[:start_post]
+            try:
+                treated_pre = wide.loc[pre_idx_w, treatment].sum(axis=1).values
+                donor_pre = wide.loc[pre_idx_w, control].values
+                donor_post = wide.loc[post_idx_w, control].values
+                treated_post = wide.loc[post_idx_w, treatment].sum(axis=1).values
+                w = SCMEstimator._solve_scm_weights(treated_pre, donor_pre)
+                cf_post = donor_post @ w
+                # effect_size = 0 ⇒ injected_post == treated_post.
+                detected = float(np.mean(treated_post - cf_post))
+                per_window_abs.append(abs(detected))
+            except Exception:
+                continue
+
+        if not per_window_abs:
+            return float("nan")
+        return float(np.mean(per_window_abs))
+
+    # ------------------------------------------------------------------
     def run(self) -> MarketSelectionResult:
         wide = self.data.to_wide()
         all_locs = self.data.locations
@@ -142,6 +207,7 @@ class MarketSelector:
                 )
                 avg_post = wide.loc[post_idx, trt].sum(axis=1).mean()
                 investment = self.cpic * avg_post * mde if np.isfinite(mde) else float("inf")
+                abs_lift_zero = self._abs_lift_in_zero(trt, ctrl, wide, all_times)
                 cand = MarketCandidate(
                     treatment_locations=trt,
                     control_locations=ctrl,
@@ -150,11 +216,19 @@ class MarketSelector:
                     pre_period_mape=pre_mape,
                     pre_period_correlation=pre_corr,
                     investment_needed=investment,
+                    abs_lift_in_zero=abs_lift_zero,
                 )
                 candidates.append(cand)
                 power_curves["+".join(trt)] = curve
 
-        candidates.sort(key=lambda c: (c.mde, c.pre_period_mape, len(c.treatment_locations)))
+        # Ranking: primarily by MDE, then by abs_lift_in_zero (when computed
+        # — it dominates pre-period MAPE because it folds in multiple
+        # windows), then by pre-period MAPE, then by parsimony.
+        def _rank_key(c: MarketCandidate) -> tuple:
+            ali = c.abs_lift_in_zero if np.isfinite(c.abs_lift_in_zero) else float("inf")
+            return (c.mde, ali, c.pre_period_mape, len(c.treatment_locations))
+
+        candidates.sort(key=_rank_key)
         for i, c in enumerate(candidates):
             c.rank = i + 1
 
@@ -166,5 +240,6 @@ class MarketSelector:
                 "n_candidates": len(candidates),
                 "n_test_markets": self.n_test_markets,
                 "treatment_periods": self.treatment_periods,
+                "lookback_window": self.lookback_window,
             },
         )

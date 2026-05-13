@@ -62,7 +62,9 @@ class ExperimentConfig:
     #   "Positive" → one-sided test, H1: effect > 0 (lift is positive)
     #   "Negative" → one-sided test, H1: effect < 0 (lift is negative)
     #   "Total"    → two-sided test, H1: effect ≠ 0
-    scm_stat_test: Literal["Positive", "Negative", "Total"] = "Negative"
+    # Default "Total" is the safest. Use "Positive" for incrementality
+    # lift tests, "Negative" for blackouts where you expect a drop.
+    scm_stat_test: Literal["Positive", "Negative", "Total"] = "Total"
 
     # --- BSTS config ---
     bsts_backend: Literal["tfcausalimpact", "pycausalimpact", "causalpy"] = "tfcausalimpact"

@@ -19,6 +19,29 @@ class TriangulatedResult:
     config: Optional[ExperimentConfig] = None
     spend: Optional[float] = None
     ltv_multiplier: Optional[float] = None
+    # MASE threshold below which a forecasting-based method (SCM, BSTS)
+    # is considered to have passed the naive-last-value benchmark
+    # (Hyndman & Koehler 2006). DiD doesn't fit a counterfactual the same
+    # way — we gate DiD on the parallel-trends placebo p-value instead.
+    mase_cutoff: float = 1.0
+    pt_pvalue_cutoff: float = 0.10
+
+    # ------------------------------------------------------------------
+    def _method_passes(self, e: LiftEstimate) -> bool:
+        """Quality gate: SCM/BSTS pass iff pre_period_mase < cutoff; DiD
+        passes iff parallel-trends placebo p-value > cutoff (no detectable
+        pre-period divergence between treated and control)."""
+        if e.method == "DiD":
+            pt_p = e.extras.get("parallel_trends_p")
+            if pt_p is None or not np.isfinite(pt_p):
+                # No PT diagnostic available → include rather than drop.
+                return True
+            return float(pt_p) > self.pt_pvalue_cutoff
+        # SCM / BSTS / forecasting methods
+        mase_val = e.pre_period_mase
+        if mase_val is None or not np.isfinite(mase_val):
+            return True
+        return float(mase_val) < self.mase_cutoff
 
     # ------------------------------------------------------------------
     @property
@@ -51,6 +74,51 @@ class TriangulatedResult:
         if not agg:
             return float("nan")
         return float(np.median([e.relative_effect for e in agg]))
+
+    # ------------------------------------------------------------------
+    # Filtered ensemble — drops methods that fail their quality gate.
+    # ------------------------------------------------------------------
+    @property
+    def filtered_aggregate_estimates(self) -> list[LiftEstimate]:
+        """Aggregate-scope estimates that passed their quality gate."""
+        return [e for e in self.primary_aggregate_estimates if self._method_passes(e)]
+
+    @property
+    def excluded_aggregate_estimates(self) -> list[LiftEstimate]:
+        return [e for e in self.primary_aggregate_estimates if not self._method_passes(e)]
+
+    @property
+    def filtered_average_lift(self) -> float:
+        flt = self.filtered_aggregate_estimates
+        if not flt:
+            return float("nan")
+        return float(np.mean([e.relative_effect for e in flt]))
+
+    @property
+    def filtered_median_lift(self) -> float:
+        flt = self.filtered_aggregate_estimates
+        if not flt:
+            return float("nan")
+        return float(np.median([e.relative_effect for e in flt]))
+
+    def method_quality(self) -> pd.DataFrame:
+        """Per-method quality diagnostics + pass/fail verdict."""
+        rows = []
+        for e in self.primary_aggregate_estimates:
+            row = {
+                "method": e.method,
+                "pre_period_mase": e.pre_period_mase,
+                "pre_period_mape": e.pre_period_mape,
+                "parallel_trends_p": e.extras.get("parallel_trends_p"),
+                "relative_effect": e.relative_effect,
+                "passes_gate": self._method_passes(e),
+            }
+            if e.method == "DiD":
+                row["gate"] = f"parallel_trends_p > {self.pt_pvalue_cutoff}"
+            else:
+                row["gate"] = f"pre_period_mase < {self.mase_cutoff}"
+            rows.append(row)
+        return pd.DataFrame(rows)
 
     @property
     def ia_roas(self) -> Optional[float]:
@@ -145,6 +213,9 @@ class TriangulatedResult:
         st = self.summary_table()
         if not st.empty:
             lines.append("\nPrimary KPI estimates:\n" + st.to_string(index=False))
+        mq = self.method_quality()
+        if not mq.empty:
+            lines.append("\nMethod quality gates:\n" + mq.to_string(index=False))
         sec = self.secondary_table()
         if not sec.empty:
             lines.append("\nSecondary KPIs (DiD only):\n" + sec.to_string(index=False))
@@ -153,8 +224,17 @@ class TriangulatedResult:
             lines.append("\nProfitability:\n" + prof.to_string(index=False))
         c = self.concordance()
         lines.append(f"\nConcordance: {c}")
-        lines.append(f"Average lift: {self.average_lift:.2%}")
-        lines.append(f"Median lift:  {self.median_lift:.2%}")
+        lines.append(f"Average lift (all methods):       {self.average_lift:.2%}")
+        lines.append(f"Median  lift (all methods):       {self.median_lift:.2%}")
+        flt_avg = self.filtered_average_lift
+        flt_med = self.filtered_median_lift
+        n_flt = len(self.filtered_aggregate_estimates)
+        n_all = len(self.primary_aggregate_estimates)
+        if np.isfinite(flt_avg):
+            lines.append(f"Average lift (filtered, {n_flt}/{n_all}):    {flt_avg:.2%}")
+            lines.append(f"Median  lift (filtered, {n_flt}/{n_all}):    {flt_med:.2%}")
+        else:
+            lines.append(f"Filtered ensemble empty ({n_flt}/{n_all} methods passed gate)")
         return "\n".join(lines)
 
     # ------------------------------------------------------------------
@@ -177,6 +257,16 @@ class TriangulatedResult:
             "ensemble": {
                 "average_lift": self.average_lift,
                 "median_lift": self.median_lift,
+                "filtered_average_lift": self.filtered_average_lift,
+                "filtered_median_lift": self.filtered_median_lift,
+                "filtered_methods": [
+                    e.method for e in self.filtered_aggregate_estimates
+                ],
+                "excluded_methods": [
+                    e.method for e in self.excluded_aggregate_estimates
+                ],
+                "mase_cutoff": self.mase_cutoff,
+                "pt_pvalue_cutoff": self.pt_pvalue_cutoff,
                 "ia_roas": self.ia_roas,
                 "ia_ltv_cac": self.ia_ltv_cac,
                 "concordance": self.concordance(),

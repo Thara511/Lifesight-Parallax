@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Parallax · Market Design</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    :root {
+      --bg: #000; --panel: #0c0c0c; --card: #111;
+      --text: #f3f3f3; --muted: #8a8a8a; --border: #1f1f1f;
+      --accent: #027b8e; --accent-soft: rgba(2,123,142,0.15);
+      --good: #4ade80; --warn: #fbbf24; --fail: #f87171;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--text);
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      font-size: 14px; line-height: 1.55;
+    }
+    .wrap { max-width: 1100px; margin: 0 auto; padding: 2.5rem 1.75rem 4rem; }
+    .brand-row { display: flex; align-items: center; gap: 0.65rem; margin-bottom: 1.5rem; }
+    .brand-row img { height: 22px; }
+    .brand-slash { color: var(--muted); font-size: 1.1rem; }
+    .app-name { font-weight: 600; letter-spacing: 0.02em; }
+    .nav { margin-left: auto; display: flex; gap: 1.25rem; font-size: 0.85rem; }
+    .nav a { color: var(--muted); text-decoration: none; }
+    .nav a:hover { color: var(--text); }
+    .nav a.active { color: var(--accent); }
+
+    h1 { font-size: 1.75rem; margin: 0 0 0.4rem; font-weight: 600; letter-spacing: -0.01em; }
+    .sub { color: var(--muted); margin: 0 0 2rem; }
+
+    .section {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 10px; margin-bottom: 1.25rem;
+    }
+    .section-header {
+      display: flex; align-items: center; gap: 0.85rem;
+      padding: 1.1rem 1.25rem 0.6rem;
+    }
+    .section-num {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 28px; height: 28px; border-radius: 50%;
+      background: var(--accent-soft); color: var(--accent);
+      font-size: 0.78rem; font-weight: 600;
+    }
+    .section-title { font-weight: 600; }
+    .section-sub   { color: var(--muted); font-size: 0.83rem; margin-top: 0.1rem; }
+    .section-body  { padding: 0.5rem 1.25rem 1.25rem; }
+
+    label { display: block; font-size: 0.83rem; color: var(--muted); margin-bottom: 0.3rem; }
+    input[type="text"], input[type="number"], input[type="file"] {
+      width: 100%; background: var(--card); color: var(--text);
+      border: 1px solid var(--border); border-radius: 6px;
+      padding: 0.55rem 0.7rem; font-family: inherit; font-size: 0.88rem;
+    }
+    input[type="file"] { padding: 0.4rem; }
+    input:focus { outline: none; border-color: var(--accent); }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.85rem; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.85rem; }
+    @media (max-width: 640px) {
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    }
+
+    button.primary {
+      background: var(--accent); color: white;
+      border: none; border-radius: 6px;
+      padding: 0.7rem 1.3rem; font-weight: 600;
+      font-size: 0.9rem; cursor: pointer; margin-top: 1rem;
+    }
+    button.primary:hover { filter: brightness(1.1); }
+    button.primary:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .results { margin-top: 2rem; display: none; }
+    .results.active { display: block; }
+
+    .panel-card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 8px; padding: 1rem 1.15rem; margin-bottom: 0.9rem;
+    }
+    .panel-card h3 {
+      margin: 0 0 0.65rem; font-size: 0.95rem; font-weight: 600;
+      color: var(--text);
+    }
+    .panel-card p.note { color: var(--muted); font-size: 0.78rem; margin: 0.25rem 0 0.6rem; }
+
+    table {
+      width: 100%; border-collapse: collapse; font-size: 0.82rem;
+      margin-top: 0.4rem;
+    }
+    th, td {
+      text-align: right; padding: 0.4rem 0.6rem;
+      border-bottom: 1px solid var(--border);
+    }
+    th { color: var(--muted); font-weight: 500; font-size: 0.76rem;
+         text-transform: uppercase; letter-spacing: 0.04em; }
+    td:first-child, th:first-child { text-align: left; }
+    tr.best { background: var(--accent-soft); }
+    tr.best td:first-child::before { content: "★ "; color: var(--accent); }
+
+    .pill {
+      display: inline-block; padding: 0.15rem 0.55rem; border-radius: 99px;
+      font-size: 0.7rem; font-weight: 600; text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .pill.ok   { background: rgba(74,222,128,0.15); color: var(--good); }
+    .pill.warn { background: rgba(251,191,36,0.15); color: var(--warn); }
+    .pill.fail { background: rgba(248,113,113,0.15); color: var(--fail); }
+
+    .kv { display: flex; gap: 0.6rem; align-items: baseline; margin: 0.18rem 0; font-size: 0.82rem; }
+    .kv .k { color: var(--muted); width: 200px; }
+    .kv .v { color: var(--text); }
+
+    .recs { margin: 0.5rem 0 0 1.2rem; padding: 0; color: var(--muted); }
+    .recs li { margin-bottom: 0.35rem; font-size: 0.83rem; }
+
+    .err {
+      background: rgba(248,113,113,0.08); border: 1px solid rgba(248,113,113,0.3);
+      color: var(--fail); padding: 0.7rem 0.9rem; border-radius: 6px;
+      font-size: 0.82rem; margin: 0.6rem 0;
+    }
+    .spinner {
+      display: inline-block; width: 14px; height: 14px;
+      border: 2px solid rgba(255,255,255,0.2);
+      border-top-color: var(--accent); border-radius: 50%;
+      animation: spin 0.8s linear infinite; margin-right: 0.5rem;
+      vertical-align: -2px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .running { color: var(--muted); font-size: 0.85rem; }
+
+    code.tag {
+      background: var(--card); padding: 0.1rem 0.4rem;
+      border-radius: 4px; font-size: 0.78rem;
+      color: var(--accent); border: 1px solid var(--border);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="brand-row">
+      <a href="https://lifesight.io/" target="_blank" rel="noopener">
+        <img src="{{ url_for('static', filename='lifesight-logo.png') }}" alt="Lifesight">
+      </a>
+      <span class="brand-slash">/</span>
+      <span class="app-name">Parallax</span>
+      <nav class="nav">
+        <a href="{{ url_for('index') }}">Measure</a>
+        <a href="{{ url_for('design_page') }}" class="active">Design</a>
+      </nav>
+    </div>
+
+    <h1>Design a geo experiment</h1>
+    <p class="sub">For experiments you haven't run yet. Upload historical panel data, set design parameters, and Parallax will rank candidate test-market splits, estimate power, validate the pre-period, and run SCM diagnostics on the top pick.</p>
+
+    <form id="design-form" enctype="multipart/form-data">
+      <!-- 01 · Data -->
+      <section class="section">
+        <header class="section-header">
+          <span class="section-num">01</span>
+          <div>
+            <div class="section-title">Upload historical panel</div>
+            <div class="section-sub">Long-form CSV: one row per geo × date. The longer the history, the better the design.</div>
+          </div>
+        </header>
+        <div class="section-body">
+          <input type="file" name="file" accept=".csv" required>
+          <div class="grid-3" style="margin-top: 0.85rem;">
+            <div>
+              <label for="geo_col">Geo column (optional override)</label>
+              <input type="text" name="geo_col" id="geo_col" placeholder="auto-detect">
+            </div>
+            <div>
+              <label for="date_col">Date column (optional override)</label>
+              <input type="text" name="date_col" id="date_col" placeholder="auto-detect">
+            </div>
+            <div>
+              <label for="kpi_col">KPI column (optional override)</label>
+              <input type="text" name="kpi_col" id="kpi_col" placeholder="auto-detect">
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 02 · Knobs -->
+      <section class="section">
+        <header class="section-header">
+          <span class="section-num">02</span>
+          <div>
+            <div class="section-title">Design parameters</div>
+            <div class="section-sub">Defaults follow GeoLift conventions. Tighten if your panel is short.</div>
+          </div>
+        </header>
+        <div class="section-body">
+          <div class="grid-3">
+            <div>
+              <label for="treatment_periods">Treatment window (days)</label>
+              <input type="number" name="treatment_periods" id="treatment_periods" value="28" min="7">
+            </div>
+            <div>
+              <label for="n_test_markets">Test-market sizes (k)</label>
+              <input type="text" name="n_test_markets" id="n_test_markets" value="1,2,3" placeholder="comma-sep, e.g. 1,2,3">
+            </div>
+            <div>
+              <label for="target_effect">Target effect size</label>
+              <input type="number" name="target_effect" id="target_effect" value="0.10" step="0.01" min="0">
+            </div>
+            <div>
+              <label for="alpha">Significance α</label>
+              <input type="number" name="alpha" id="alpha" value="0.10" step="0.01" min="0" max="0.5">
+            </div>
+            <div>
+              <label for="cpic">CPIC (cost per inc. conversion, $)</label>
+              <input type="number" name="cpic" id="cpic" value="0" step="0.01" min="0">
+            </div>
+            <div>
+              <label for="max_combinations">Max combos per k</label>
+              <input type="number" name="max_combinations" id="max_combinations" value="30" min="5">
+            </div>
+            <div>
+              <label for="lookback_window">Lookback windows (placebo robustness)</label>
+              <input type="number" name="lookback_window" id="lookback_window" value="3" min="1">
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <button type="submit" class="primary" id="run-btn">Run market design</button>
+      <span id="running" class="running" style="display:none; margin-left: 1rem;">
+        <span class="spinner"></span> Running market selection, power, validation, and SCM diagnostics…
+      </span>
+    </form>
+
+    <div id="error-box"></div>
+
+    <div class="results" id="results">
+      <h2 style="margin-top: 2rem; font-size: 1.2rem; font-weight: 600;">Results</h2>
+
+      <div class="panel-card" id="panel-summary"></div>
+
+      <div class="panel-card">
+        <h3>Top market candidates</h3>
+        <p class="note">Ranked by minimum detectable effect (MDE), then by abs-lift-in-zero across <span id="lb-show"></span> placebo windows, then pre-period MAPE. Star marks the best candidate the rest of this page is built on.</p>
+        <div id="ranked-table"></div>
+      </div>
+
+      <div class="panel-card">
+        <h3>Test-period adequacy <span id="adequacy-pill"></span></h3>
+        <p class="note">SCM-based design audit on the top candidate: pre/post ratio, donor entropy, fit quality, signal-to-noise, late pre-period trend.</p>
+        <div id="adequacy-body"></div>
+      </div>
+
+      <div class="panel-card">
+        <h3>Power curves (top candidate)</h3>
+        <p class="note">Probability of detecting an effect at α = chosen significance, by method.</p>
+        <div id="power-table"></div>
+      </div>
+
+      <div class="panel-card">
+        <h3>Pre-period validation (top candidate)</h3>
+        <p class="note">Treated vs. average-control correlation, parallel-trends placebo p-value, ADF + KPSS stationarity.</p>
+        <div id="validator-body"></div>
+      </div>
+
+      <div class="panel-card">
+        <h3>SCM fit ranking (treated markets)</h3>
+        <p class="note">Per-market quality of the synthetic control (0–100 composite). Markets with higher fit_score are easier to measure; low max_weight + high effective-donor count means a balanced donor pool.</p>
+        <div id="scm-rank-table"></div>
+      </div>
+
+      <div class="panel-card">
+        <h3>Heteroskedasticity tests (treated markets)</h3>
+        <p class="note">Pre-period residuals on the SCM fit. <code class="tag">any_significant=true</code> → the synthetic control is fitting differently across the pre-period (inflates / deflates inference).</p>
+        <div id="hetero-table"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const form = document.getElementById('design-form');
+    const btn = document.getElementById('run-btn');
+    const runMsg = document.getElementById('running');
+    const errBox = document.getElementById('error-box');
+    const results = document.getElementById('results');
+
+    function fmt(x, d=4) {
+      if (x === null || x === undefined || Number.isNaN(x)) return '—';
+      if (typeof x === 'number') return x.toFixed(d);
+      return String(x);
+    }
+    function pct(x, d=2) {
+      if (x === null || x === undefined || Number.isNaN(x)) return '—';
+      return (x * 100).toFixed(d) + '%';
+    }
+
+    function tableFromRows(rows, cols, opts={}) {
+      if (!rows || rows.length === 0) return '<p class="note">(no rows)</p>';
+      const headers = cols.map(c => `<th>${c.label}</th>`).join('');
+      const body = rows.map((r, i) => {
+        const cells = cols.map(c => {
+          const raw = r[c.key];
+          const v = c.fmt ? c.fmt(raw, r) : fmt(raw);
+          return `<td>${v}</td>`;
+        }).join('');
+        const cls = (opts.bestRow && i === 0) ? 'best' : '';
+        return `<tr class="${cls}">${cells}</tr>`;
+      }).join('');
+      return `<table><thead><tr>${headers}</tr></thead><tbody>${body}</tbody></table>`;
+    }
+
+    function pillFor(verdict) {
+      const map = { ok: 'ok', adequate: 'ok', warn: 'warn', warnings: 'warn', fail: 'fail', inadequate: 'fail' };
+      const cls = map[verdict] || 'warn';
+      return `<span class="pill ${cls}">${verdict}</span>`;
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      btn.disabled = true; runMsg.style.display = 'inline';
+      errBox.innerHTML = ''; results.classList.remove('active');
+      const fd = new FormData(form);
+      try {
+        const r = await fetch('/design/run', { method: 'POST', body: fd });
+        const data = await r.json();
+        if (data.error) {
+          errBox.innerHTML = `<div class="err">${data.error}</div>`;
+          return;
+        }
+        renderResults(data);
+      } catch (err) {
+        errBox.innerHTML = `<div class="err">${err.message || err}</div>`;
+      } finally {
+        btn.disabled = false; runMsg.style.display = 'none';
+      }
+    });
+
+    function renderResults(d) {
+      // Panel summary
+      const p = d.panel, k = d.knobs;
+      document.getElementById('panel-summary').innerHTML = `
+        <h3>Panel</h3>
+        <div class="kv"><span class="k">Locations</span><span class="v">${p.n_locations}</span></div>
+        <div class="kv"><span class="k">Days</span><span class="v">${p.n_days}</span></div>
+        <div class="kv"><span class="k">Date range</span><span class="v">${p.date_min} → ${p.date_max}</span></div>
+        <div class="kv"><span class="k">Columns</span><span class="v">${p.geo_col} · ${p.date_col} · ${p.kpi_col}</span></div>
+        <div class="kv"><span class="k">Proposed treatment_start</span><span class="v">${k.treatment_start} (last ${k.treatment_periods} days as test window)</span></div>
+        <div class="kv"><span class="k">Lookback windows</span><span class="v">${k.lookback_window}</span></div>
+      `;
+
+      // Ranked candidates
+      document.getElementById('lb-show').textContent = k.lookback_window;
+      document.getElementById('ranked-table').innerHTML = tableFromRows(
+        d.selection.ranked.slice(0, 15),
+        [
+          { key: 'rank',                   label: '#',           fmt: x => `#${x}` },
+          { key: 'treatment',              label: 'Treatment',   fmt: a => Array.isArray(a) ? a.join(' + ') : '—' },
+          { key: 'n_control',              label: '# control',   fmt: (_, r) => r.n_control },
+          { key: 'mde',                    label: 'MDE',         fmt: x => x === null ? '—' : pct(x, 1) },
+          { key: 'power_at_target',        label: 'Power @ target', fmt: x => x === null ? '—' : pct(x, 1) },
+          { key: 'pre_period_mape',        label: 'Pre MAPE',    fmt: x => pct(x, 2) },
+          { key: 'pre_period_correlation', label: 'Pre ρ',       fmt: x => fmt(x, 3) },
+          { key: 'abs_lift_in_zero',       label: 'AbsLift @ 0', fmt: x => x === null ? '—' : fmt(x, 3) },
+          { key: 'investment_needed',      label: 'Inv $',       fmt: x => x === null ? '—' : x.toFixed(0) },
+        ],
+        { bestRow: true },
+      );
+
+      // Adequacy
+      const ad = (d.scm_diagnostics && d.scm_diagnostics.adequacy) || null;
+      const adPill = document.getElementById('adequacy-pill');
+      const adBody = document.getElementById('adequacy-body');
+      if (!ad) {
+        adPill.innerHTML = '';
+        adBody.innerHTML = `<div class="err">${(d.scm_diagnostics && d.scm_diagnostics.error) || 'unavailable'}</div>`;
+      } else {
+        adPill.innerHTML = pillFor(ad.verdict);
+        const flagRows = Object.entries(ad.flags || {}).map(([k, v]) =>
+          `<div class="kv"><span class="k">${k.replace(/_/g, ' ')}</span><span class="v">${pillFor(v)}</span></div>`
+        ).join('');
+        const recsHTML = (ad.recommendations || []).length
+          ? `<ul class="recs">${ad.recommendations.map(r => `<li>${r}</li>`).join('')}</ul>`
+          : '<p class="note">No recommendations — design looks adequate.</p>';
+        adBody.innerHTML = `
+          <div class="kv"><span class="k">T₀ (pre periods)</span><span class="v">${ad.t0}</span></div>
+          <div class="kv"><span class="k">T_post</span><span class="v">${ad.t_post}</span></div>
+          <div class="kv"><span class="k">Pre/post ratio</span><span class="v">${fmt(ad.t0_t_post_ratio, 2)}</span></div>
+          <div class="kv"><span class="k">Donors (raw)</span><span class="v">${ad.n_donors}</span></div>
+          <div class="kv"><span class="k">Effective donors (entropy)</span><span class="v">${fmt(ad.n_eff_donors, 2)}</span></div>
+          <div class="kv"><span class="k">Avg pre MAPE</span><span class="v">${pct(ad.avg_mape, 2)}</span></div>
+          <div class="kv"><span class="k">Avg pre ρ</span><span class="v">${fmt(ad.avg_corr, 3)}</span></div>
+          <div class="kv"><span class="k">Max scaled L2</span><span class="v">${fmt(ad.max_scaled_l2, 3)}</span></div>
+          <div class="kv"><span class="k">Signal-to-noise (lift / pre RMSE)</span><span class="v">${fmt(ad.snr, 2)}</span></div>
+          <div class="kv"><span class="k">Late pre-trend p-value</span><span class="v">${fmt(ad.late_pre_trend_pvalue, 3)}</span></div>
+          <hr style="margin: 0.7rem 0; border: none; border-top: 1px solid var(--border);">
+          ${flagRows}
+          ${recsHTML}
+        `;
+      }
+
+      // Power
+      const powerErr = d.power && d.power.error;
+      document.getElementById('power-table').innerHTML = powerErr
+        ? `<div class="err">${powerErr}</div>`
+        : tableFromRows(
+            d.power.rows,
+            [
+              { key: 'effect_size', label: 'Effect size', fmt: x => pct(x, 1) },
+              { key: 'power',       label: 'Power',       fmt: x => pct(x, 1) },
+              { key: 'method',      label: 'Method' },
+            ],
+          );
+
+      // Validator
+      const v = d.validator;
+      if (v.error) {
+        document.getElementById('validator-body').innerHTML = `<div class="err">${v.error}</div>`;
+      } else {
+        const ptVerdict = (v.parallel_trends_p === null) ? 'unknown'
+          : (v.parallel_trends_p > 0.10 ? 'ok' : 'warn');
+        document.getElementById('validator-body').innerHTML = `
+          <div class="kv"><span class="k">Treated ↔ avg-control correlation</span><span class="v">${fmt(v.correlation, 3)}</span></div>
+          <div class="kv"><span class="k">Parallel-trends placebo p-value</span><span class="v">${fmt(v.parallel_trends_p, 3)} ${pillFor(ptVerdict)}</span></div>
+          <div class="kv"><span class="k">ADF (treated)</span><span class="v">${fmt(v.stationarity_treated.adf_pvalue, 3)}</span></div>
+          <div class="kv"><span class="k">KPSS (treated)</span><span class="v">${fmt(v.stationarity_treated.kpss_pvalue, 3)}</span></div>
+        `;
+      }
+
+      // SCM rank fits
+      const sd = d.scm_diagnostics || {};
+      document.getElementById('scm-rank-table').innerHTML = (sd.rank_fits && sd.rank_fits.length)
+        ? tableFromRows(
+            sd.rank_fits,
+            [
+              { key: 'market',         label: 'Market' },
+              { key: 'mape',           label: 'MAPE',     fmt: x => pct(x, 2) },
+              { key: 'rmse',           label: 'RMSE',     fmt: x => fmt(x, 2) },
+              { key: 'correlation',    label: 'ρ',        fmt: x => fmt(x, 3) },
+              { key: 'scaled_l2',      label: 'Scaled L2', fmt: x => fmt(x, 3) },
+              { key: 'n_eff_donors',   label: 'Eff. donors', fmt: x => fmt(x, 1) },
+              { key: 'max_weight',     label: 'Max weight', fmt: x => fmt(x, 3) },
+              { key: 'top_donor',      label: 'Top donor' },
+              { key: 'fit_score',      label: 'Fit score', fmt: x => fmt(x, 1) },
+            ],
+          )
+        : '<p class="note">(no fit data)</p>';
+
+      // Hetero
+      document.getElementById('hetero-table').innerHTML = (sd.heteroskedasticity && sd.heteroskedasticity.length)
+        ? tableFromRows(
+            sd.heteroskedasticity,
+            [
+              { key: 'market',           label: 'Market' },
+              { key: 'gq_pvalue',        label: 'GQ p',     fmt: x => fmt(x, 3) },
+              { key: 'bp_pvalue',        label: 'BP p',     fmt: x => fmt(x, 3) },
+              { key: 'arch_pvalue',      label: 'ARCH p',   fmt: x => fmt(x, 3) },
+              { key: 'spearman_pvalue',  label: 'Spearman p', fmt: x => fmt(x, 3) },
+              { key: 'rolling_std_ratio', label: 'Rolling-std ratio', fmt: x => fmt(x, 2) },
+              { key: 'any_significant',  label: 'Flag',
+                fmt: x => x ? '<span class="pill warn">significant</span>' : '<span class="pill ok">clean</span>' },
+            ],
+          )
+        : '<p class="note">(no hetero data)</p>';
+
+      results.classList.add('active');
+    }
+  </script>
+</body>
+</html>
