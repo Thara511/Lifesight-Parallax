@@ -1207,10 +1207,10 @@
 
     <!-- ── Actions ── -->
     <div class="actions" style="margin-bottom:1.25rem;">
-      {# download_report / download_json endpoints removed in stateless rewrite;
-         results live only in the in-memory JOBS dict. Re-add when persistence
-         lands. #}
-      <a class="btn btn-ghost" href="{{ url_for('index') }}">← Run another analysis</a>
+      <a class="btn btn-primary" href="{{ url_for('download_report', job_id=job_id) }}">Download HTML report</a>
+      <a class="btn btn-ghost"   href="{{ url_for('download_json',   job_id=job_id) }}">Download JSON</a>
+      <a class="btn btn-ghost"   href="{{ url_for('download_csv',    job_id=job_id) }}">Download CSV</a>
+      <a class="btn btn-ghost"   href="{{ url_for('index') }}">← Run another analysis</a>
     </div>
 
   </div>

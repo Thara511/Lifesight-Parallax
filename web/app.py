@@ -8,6 +8,7 @@ import threading
 import time
 import uuid
 from datetime import datetime, timezone
+from io import BytesIO
 from pathlib import Path
 from typing import Optional
 
@@ -1361,6 +1362,82 @@ def parallel_trends_cell(job_id: str, cell_idx: int):
         flash(f"Parallel-trends report not available for cell {cell_idx} (job expired).", "error")
         return redirect(url_for("results", job_id=job_id))
     return render_template("parallel_trends.html", job_id=job_id, pt=pt, meta=meta, cell_idx=cell_idx)
+
+
+# ───────────────────────────────────────────────────────────────────────
+# Result downloads — serve the export artifacts stashed on meta at job-end.
+#
+# ``run_lifex_on_csv`` calls ``TriangulatedResult.export(...)`` for html and
+# csv and parks the bytes on ``meta["_html_bytes"]`` / ``meta["_csv_bytes"]``.
+# JSON is built on demand from the (jsonable) meta blob with the byte keys
+# stripped. All three routes 404-redirect with a flash if the job is gone or
+# the export failed.
+# ───────────────────────────────────────────────────────────────────────
+
+
+def _strip_meta_for_json(meta: dict) -> dict:
+    """Drop non-jsonable byte caches before serialising meta for download."""
+    return {k: v for k, v in meta.items() if not k.startswith("_")}
+
+
+@app.route("/download/html/<job_id>")
+def download_report(job_id: str):
+    if not re.match(r"^[a-f0-9-]{36}$", job_id):
+        flash("Invalid job id.", "error")
+        return redirect(url_for("index"))
+    meta = (_get_job(job_id) or {}).get("meta") or {}
+    blob = meta.get("_html_bytes")
+    if not blob:
+        flash("HTML report not available (job expired or export failed).", "error")
+        return redirect(url_for("results", job_id=job_id))
+    return send_file(
+        BytesIO(blob),
+        mimetype="text/html",
+        as_attachment=True,
+        download_name=f"lifex_report_{job_id[:8]}.html",
+    )
+
+
+@app.route("/download/json/<job_id>")
+def download_json(job_id: str):
+    if not re.match(r"^[a-f0-9-]{36}$", job_id):
+        flash("Invalid job id.", "error")
+        return redirect(url_for("index"))
+    job = _get_job(job_id)
+    meta = job.get("meta")
+    if not meta:
+        flash("Result no longer available (job expired).", "error")
+        return redirect(url_for("results", job_id=job_id))
+    payload = {"meta": _strip_meta_for_json(meta)}
+    if job.get("pt_report") is not None:
+        payload["parallel_trends"] = job["pt_report"]
+    if job.get("pt_cells"):
+        payload["parallel_trends_cells"] = job["pt_cells"]
+    blob = json.dumps(payload, default=str, indent=2).encode("utf-8")
+    return send_file(
+        BytesIO(blob),
+        mimetype="application/json",
+        as_attachment=True,
+        download_name=f"lifex_result_{job_id[:8]}.json",
+    )
+
+
+@app.route("/download/csv/<job_id>")
+def download_csv(job_id: str):
+    if not re.match(r"^[a-f0-9-]{36}$", job_id):
+        flash("Invalid job id.", "error")
+        return redirect(url_for("index"))
+    meta = (_get_job(job_id) or {}).get("meta") or {}
+    blob = meta.get("_csv_bytes")
+    if not blob:
+        flash("CSV export not available (job expired or export failed).", "error")
+        return redirect(url_for("results", job_id=job_id))
+    return send_file(
+        BytesIO(blob),
+        mimetype="text/csv",
+        as_attachment=True,
+        download_name=f"lifex_result_{job_id[:8]}.csv",
+    )
 
 
 # ───────────────────────────────────────────────────────────────────────
