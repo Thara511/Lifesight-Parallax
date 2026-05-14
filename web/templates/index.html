@@ -309,6 +309,10 @@
       </a>
       <span class="brand-slash" aria-hidden="true">/</span>
       <span class="app-name">Parallax</span>
+      <nav style="margin-left:auto; display:flex; gap:1.25rem; font-size:0.85rem;">
+        <a href="{{ url_for('index') }}" style="color:var(--accent); text-decoration:none;">Measure</a>
+        <a href="{{ url_for('design_page') }}" style="color:var(--muted); text-decoration:none;">Design</a>
+      </nav>
     </div>
 
     <div style="margin-bottom:2rem;">
@@ -1050,6 +1054,9 @@
               scm_fixed_effects: document.getElementById('scm_fixed_effects').checked,
               scm_inference: document.getElementById('scm_inference').value,
               scm_stat_test: document.getElementById('scm_stat_test').value,
+              scm_conformal_ns:    (document.getElementById('scm_conformal_ns')    || {}).value || '',
+              scm_conformal_grid:  (document.getElementById('scm_conformal_grid')  || {}).value || '',
+              scm_conformal_ci_ns: (document.getElementById('scm_conformal_ci_ns') || {}).value || '',
               geo_col:   (document.getElementById('geo_col')   || {}).value || '',
               date_col:  (document.getElementById('date_col')  || {}).value || '',
               kpi_col:   (document.getElementById('kpi_col')   || {}).value || '',
@@ -1092,6 +1099,9 @@
             if (saved.scm_fixed_effects !== undefined) document.getElementById('scm_fixed_effects').checked = saved.scm_fixed_effects;
             if (saved.scm_inference) document.getElementById('scm_inference').value = saved.scm_inference;
             if (saved.scm_stat_test) document.getElementById('scm_stat_test').value = saved.scm_stat_test;
+            if (saved.scm_conformal_ns    && document.getElementById('scm_conformal_ns'))    document.getElementById('scm_conformal_ns').value    = saved.scm_conformal_ns;
+            if (saved.scm_conformal_grid  && document.getElementById('scm_conformal_grid'))  document.getElementById('scm_conformal_grid').value  = saved.scm_conformal_grid;
+            if (saved.scm_conformal_ci_ns && document.getElementById('scm_conformal_ci_ns')) document.getElementById('scm_conformal_ci_ns').value = saved.scm_conformal_ci_ns;
             // Column mapping: stored as form vals; dropdowns will get repopulated
             // by the next detect call. Stash the desired values so we can re-apply.
             window._SAVED_COLMAP = {
@@ -1561,6 +1571,39 @@
                        style="width:14px; height:14px; cursor:pointer; flex-shrink:0; accent-color:var(--accent);">
                 <label for="scm_fixed_effects" style="margin:0; cursor:pointer; font-size:0.83rem; user-select:none;">Fixed effects</label>
                 <span class="tip" data-tip="Demeans the outcome before computing SCM weights. Removes time-invariant confounders. Usually recommended.">i</span>
+              </div>
+
+              <!-- Conformal-inference cost knobs — full-width sub-grid -->
+              <div style="grid-column:1/-1; padding-top:0.5rem; border-top:1px dashed var(--border, rgba(255,255,255,0.08));">
+                <div style="font-size:0.74rem; font-weight:600; color:var(--muted); letter-spacing:0.05em; text-transform:uppercase; margin-bottom:0.45rem;">
+                  Conformal inference (advanced — affect runtime)
+                </div>
+                <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:0.75rem;">
+                  <div>
+                    <label class="scm-label" for="scm_conformal_ns">
+                      p-value perms
+                      <span class="tip" data-tip="Permutation draws for the p-value (augsynth ns). Higher = more accurate tail, slower. Default 1000; GeoLift parity ≥2000.">i</span>
+                    </label>
+                    <input type="number" id="scm_conformal_ns" name="scm_conformal_ns"
+                           class="scm-ctrl" min="50" max="20000" step="50" value="1000">
+                  </div>
+                  <div>
+                    <label class="scm-label" for="scm_conformal_grid">
+                      CI h₀ grid
+                      <span class="tip" data-tip="Grid points for inverting the conformal test to form a CI. Higher = tighter CI, linearly slower. Default 30; GeoLift parity 60–100.">i</span>
+                    </label>
+                    <input type="number" id="scm_conformal_grid" name="scm_conformal_grid"
+                           class="scm-ctrl" min="5" max="200" step="1" value="30">
+                  </div>
+                  <div>
+                    <label class="scm-label" for="scm_conformal_ci_ns">
+                      CI perms / grid
+                      <span class="tip" data-tip="Permutations drawn at each h₀ grid point while forming the CI. Default 500; raise for tighter CI parity with augsynth.">i</span>
+                    </label>
+                    <input type="number" id="scm_conformal_ci_ns" name="scm_conformal_ci_ns"
+                           class="scm-ctrl" min="50" max="20000" step="50" value="500">
+                  </div>
+                </div>
               </div>
             </div>
           </div>

@@ -1077,91 +1077,140 @@
     </script>
     {% endif %}
 
-    <!-- ── Panel info ── -->
+    <!-- ── Panel info + EDA ── -->
+    {% set eda = meta.eda %}
     <div class="card">
-      <div class="section-label">Data panel</div>
+      <div class="section-label">Data panel · EDA</div>
+
+      <!-- Top-line counts -->
       <div class="panel-row">
-        <span><strong>{{ p.n_states }}</strong> states</span>
+        <span><strong>{{ p.n_states }}</strong> markets</span>
         <span><strong>{{ p.n_days }}</strong> days</span>
         <span><strong>{{ "{:,}".format(p.n_rows) }}</strong> rows</span>
         <span>{{ p.date_min }} → {{ p.date_max }}</span>
+        {% if eda and eda.panel %}
+          <span><strong>{{ eda.panel.n_test }}</strong> test / <strong>{{ eda.panel.n_control }}</strong> control</span>
+          <span><strong>{{ eda.panel.n_days_pre }}</strong> pre / <strong>{{ eda.panel.n_days_post }}</strong> post days</span>
+        {% endif %}
       </div>
+
+      {% if eda and eda.error %}
+        <p style="color:var(--warn); margin-top:0.75rem; font-size:0.85rem;">
+          EDA failed: <code>{{ eda.error }}</code>
+        </p>
+      {% elif eda %}
+        <!-- Health flags -->
+        <div style="margin-top:1rem;">
+          <div style="font-size:0.78rem; font-weight:600; color:var(--muted); margin-bottom:0.4rem; text-transform:uppercase; letter-spacing:0.05em;">Health checks</div>
+          <ul style="list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:0.3rem;">
+            {% for f in eda.flags %}
+              {%- set color = 'var(--ok)' if f.level == 'ok' else ('var(--warn)' if f.level == 'warn' else 'var(--danger, #e35d6a)') -%}
+              {%- set icon = '✅' if f.level == 'ok' else ('⚠' if f.level == 'warn' else '❌') -%}
+              <li style="font-size:0.84rem; color:var(--text); display:flex; gap:0.5rem;">
+                <span style="color:{{ color }};">{{ icon }}</span>
+                <span>{{ f.msg }}</span>
+              </li>
+            {% endfor %}
+          </ul>
+        </div>
+
+        <!-- Test vs Control aggregate -->
+        {% if eda.test_vs_control and eda.test_vs_control.test and eda.test_vs_control.control %}
+          {% set tvc = eda.test_vs_control %}
+          <div style="margin-top:1.25rem;">
+            <div style="font-size:0.78rem; font-weight:600; color:var(--muted); margin-bottom:0.5rem; text-transform:uppercase; letter-spacing:0.05em;">
+              Test vs control · pre-period
+            </div>
+            <table style="font-size:0.85rem; width:auto; min-width:60%;">
+              <thead>
+                <tr>
+                  <th style="text-align:left;">Group</th>
+                  <th>Markets</th>
+                  <th>Mean of market means</th>
+                  <th>Median of means</th>
+                  <th>Mean CV</th>
+                  <th>Outliers</th>
+                  <th>Missing days</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for label, agg in [('Test', tvc.test), ('Control', tvc.control)] %}
+                  <tr>
+                    <td><strong>{{ label }}</strong></td>
+                    <td>{{ agg.n_markets }}</td>
+                    <td>{{ "{:,.1f}".format(agg.mean_of_means) }}</td>
+                    <td>{{ "{:,.1f}".format(agg.median_of_means) }}</td>
+                    <td>{% if agg.mean_cv is not none %}{{ "%.3f"|format(agg.mean_cv) }}{% else %}—{% endif %}</td>
+                    <td>{{ agg.total_outliers }}</td>
+                    <td>{{ agg.total_missing }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+            {% if tvc.pre_correlation is not none %}
+              <p style="font-size:0.82rem; color:var(--muted); margin-top:0.5rem;">
+                Pre-period test-composite ↔ control-composite correlation:
+                <strong style="color:var(--text);">{{ "%.3f"|format(tvc.pre_correlation) }}</strong>
+                <span style="opacity:0.7;">(higher = donors track test well; SCM trusts ≥0.8)</span>
+              </p>
+            {% endif %}
+          </div>
+        {% endif %}
+
+        <!-- Per-market detail (collapsed) -->
+        {% if eda.per_market %}
+          <details style="margin-top:1.25rem;">
+            <summary style="cursor:pointer; font-size:0.84rem; color:var(--muted); padding:0.4rem 0;">
+              ▸ Per-market pre-period stats ({{ eda.per_market|length }} markets, |z|&gt;{{ eda.panel.z_threshold }} = outlier)
+            </summary>
+            <div style="max-height:420px; overflow:auto; margin-top:0.5rem; border:1px solid var(--border, rgba(255,255,255,0.08)); border-radius:6px;">
+              <table style="font-size:0.8rem; width:100%; margin:0;">
+                <thead style="position:sticky; top:0; background:var(--bg, #1a1a1a);">
+                  <tr>
+                    <th style="text-align:left;">Market</th>
+                    <th>Role</th>
+                    <th>n_obs</th>
+                    <th>Missing</th>
+                    <th>Mean</th>
+                    <th>Std</th>
+                    <th>CV</th>
+                    <th>Min</th>
+                    <th>Max</th>
+                    <th>Outliers</th>
+                    <th>Zero/neg</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for r in eda.per_market %}
+                    <tr style="{% if r.role == 'test' %}background:rgba(255,213,128,0.05);{% endif %}">
+                      <td style="text-align:left;"><code>{{ r.market }}</code></td>
+                      <td>{% if r.role == 'test' %}<span style="color:var(--warn);">test</span>{% else %}control{% endif %}</td>
+                      <td>{{ r.n_obs_pre }}</td>
+                      <td style="{% if r.n_missing_pre > 0 %}color:var(--warn);{% endif %}">{{ r.n_missing_pre }}</td>
+                      <td>{{ "{:,.1f}".format(r.mean) }}</td>
+                      <td>{{ "{:,.1f}".format(r.std) }}</td>
+                      <td>{% if r.cv is not none %}{{ "%.3f"|format(r.cv) }}{% else %}—{% endif %}</td>
+                      <td>{{ "{:,.1f}".format(r.min) }}</td>
+                      <td>{{ "{:,.1f}".format(r.max) }}</td>
+                      <td style="{% if r.n_outliers > 0 %}color:var(--warn);{% endif %}">{{ r.n_outliers }}</td>
+                      <td style="{% if r.n_zero_neg > 0 %}color:var(--warn);{% endif %}">{{ r.n_zero_neg }}</td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        {% endif %}
+      {% endif %}
     </div>
 
-    <!-- ── GeoLift parity caveat ── -->
-    <details class="card" style="padding:0; border-color:rgba(255,213,128,0.35); background:rgba(255,213,128,0.04);">
-      <summary style="cursor:pointer; padding:1rem 1.5rem; list-style:none; display:flex; justify-content:space-between; align-items:center;">
-        <span>
-          <span style="font-size:0.85rem; font-weight:600; color:var(--warn);">
-            ⚠ Why don't these numbers match GeoLift (R)?
-          </span>
-          <span style="display:block; font-size:0.78rem; color:var(--muted); margin-top:0.15rem;">
-            Click to understand expected divergence from an R <code>GeoLift()</code> run.
-          </span>
-        </span>
-        <span style="color:var(--warn); font-size:0.82rem;">▼</span>
-      </summary>
-      <div style="padding:0 1.5rem 1.25rem; font-size:0.85rem; color:var(--text); line-height:1.65;">
-        <p style="margin-bottom:0.75rem; color:var(--muted);">
-          Parallax is a separate Python implementation, not a wrapper around R's
-          <code>GeoLift</code> / <code>augsynth</code>. Results for the same input will be
-          directionally consistent but not bit-exact. Main sources of divergence:
-        </p>
-        <table style="font-size:0.82rem;">
-          <thead>
-            <tr>
-              <th>Dimension</th>
-              <th>GeoLift (R)</th>
-              <th>Parallax (this run)</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>SCM engine</td>
-              <td><code>augsynth</code> (R)</td>
-              <td>Pure-Python SLSQP + ridge (<code>{{ scm_used }}</code>)</td>
-            </tr>
-            <tr>
-              <td>Inference</td>
-              <td>Conformal grid search</td>
-              <td>Donor placebo permutation</td>
-            </tr>
-            <tr>
-              <td>Alpha / CI</td>
-              <td>Set in R call (e.g. <code>0.1</code>)</td>
-              <td><code>{{ alpha_used }}</code> ({{ ci_pct }}% CI)</td>
-            </tr>
-            <tr>
-              <td>p-value direction</td>
-              <td>Configurable (<code>stat_test</code>)</td>
-              <td>Two-sided only (not yet exposed)</td>
-            </tr>
-            <tr>
-              <td>Augmentation</td>
-              <td><code>model = "none"</code> ↔ <code>basic_synth</code></td>
-              <td>Running <code>{{ scm_used }}</code></td>
-            </tr>
-            <tr>
-              <td>Headline metric</td>
-              <td>Single SCM ATT</td>
-              <td>Ensemble of SCM + BSTS + DiD</td>
-            </tr>
-          </tbody>
-        </table>
-        <p style="margin-top:0.85rem; color:var(--muted);">
-          <strong style="color:var(--text);">Closest direct comparison:</strong>
-          the <span class="method-pill pill-scm">SCM</span> row above corresponds to GeoLift's
-          ATT. To narrow the gap, run this again with alpha matching your R call and
-          SCM method set to <code>basic_synth</code> (if your R used <code>model = "none"</code>).
-          Expect residual drift from the different p-value construction.
-        </p>
-      </div>
-    </details>
 
     <!-- ── Actions ── -->
     <div class="actions" style="margin-bottom:1.25rem;">
       <a class="btn btn-primary" href="{{ url_for('download_report', job_id=job_id) }}">Download HTML report</a>
       <a class="btn btn-ghost"   href="{{ url_for('download_json',   job_id=job_id) }}">Download JSON</a>
+      <a class="btn btn-ghost"   href="{{ url_for('download_csv',    job_id=job_id) }}">Download CSV</a>
+      <a class="btn btn-ghost"   href="{{ url_for('index') }}">← Run another analysis</a>
     </div>
 
   </div>

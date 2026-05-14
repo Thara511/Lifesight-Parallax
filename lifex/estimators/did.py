@@ -111,8 +111,6 @@ class DiDEstimator(BaseEstimator):
         pre = panel[panel["post"] == 0].copy()
         if pre.empty:
             return float("nan")
-        median_t = pre["_y"].count() and pre["time"].median() if "time" in pre.columns else None
-        # Use time column from data
         time_col = self._data.time_col if self._data is not None else "time"
         median_t = pre[time_col].median()
         pre["pseudo_post"] = (pre[time_col] >= median_t).astype(int)

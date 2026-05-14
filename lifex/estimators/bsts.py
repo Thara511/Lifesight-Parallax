@@ -181,10 +181,22 @@ class BSTSEstimator(BaseEstimator):
         avg_eff = float(np.mean(post_obs - post_pred))
         rel = float(result.get("rel_effect", avg_eff / baseline if baseline else float("nan")))
 
+        # CI on the EFFECT, inverted from the CI on the COUNTERFACTUAL.
+        # effect = observed - counterfactual, so the upper bound on the
+        # counterfactual (ci_hi) produces the LOWER bound on the effect
+        # (ci_abs_lo), and vice-versa. Same convention as augsynth's
+        # `predict.augsynth(..., att=TRUE)` post-period CIs.
         ci_abs_lo = float(np.sum(post_obs - ci_hi.loc[post].values))
         ci_abs_hi = float(np.sum(post_obs - ci_lo.loc[post].values))
+        # Defensive: if the backend returns a reversed convention by
+        # accident (some libraries flip "lower"/"upper" for the effect
+        # series rather than the prediction), make sure ci_abs_lo<=ci_abs_hi.
+        if ci_abs_lo > ci_abs_hi:
+            ci_abs_lo, ci_abs_hi = ci_abs_hi, ci_abs_lo
         rel_lo = float(np.mean(post_obs - ci_hi.loc[post].values) / baseline) if baseline else float("nan")
         rel_hi = float(np.mean(post_obs - ci_lo.loc[post].values) / baseline) if baseline else float("nan")
+        if rel_lo > rel_hi:
+            rel_lo, rel_hi = rel_hi, rel_lo
 
         pointwise = observed - predicted
         cumulative = pointwise.loc[post].cumsum()

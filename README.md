@@ -81,6 +81,24 @@ cd web && python -c "from app import app; app.run(host='0.0.0.0', port=5050)"
 
 Then your teammates open `http://<your-machine-ip>:5050`.
 
+### Run in Google Colab (no install)
+
+Prefer a notebook over the Flask UI? `examples/Parallax_Colab.ipynb` is the
+Parallax workflow rebuilt with `ipywidgets` — same triangulation under the
+hood, click-through cells instead of HTML forms. Upload the `.ipynb` to
+[colab.research.google.com](https://colab.research.google.com) (or
+`File → Upload notebook`), run the install cell, and step through:
+
+1. Pick sample data or upload a CSV
+2. Map geo / time / KPI columns
+3. Select treatment markets + window
+4. Set spend / LTV / SCM knobs
+5. Run → summary + plot + downloadable HTML / JSON / CSV
+
+Smoke-tested end-to-end on the bundled synthetic blackout — median lift 9.67 %
+vs injected truth 10 %. See the notebook header for the `SMOKE_TEST` flag if
+you want to drive it from `nbconvert --execute`.
+
 ### Production-style local run (gunicorn)
 
 ```bash

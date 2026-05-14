@@ -1,4 +1,11 @@
-"""Three-pronged power analysis (frequentist, Bayesian-ish, SCM)."""
+"""Two-pronged power analysis (frequentist Normal-mean test, SCM placebo).
+
+Bayesian power was previously offered as a third prong but reduces to the
+frequentist Normal-mean test under a flat prior — the only thing that would
+make it distinct is an informative prior on the effect size, which we don't
+have a principled default for. We drop it rather than ship a misleading
+duplicate of the frequentist curve.
+"""
 from __future__ import annotations
 
 from typing import Optional
@@ -60,12 +67,6 @@ class PowerAnalysis:
         return df
 
     # ------------------------------------------------------------------
-    def bayesian_power(self) -> pd.DataFrame:
-        """Approximate via posterior tail probability assuming Normal observations."""
-        # For deployable MVP, treat as same as frequentist with modest credible-interval width.
-        return self.frequentist_power().assign(method="bayesian")
-
-    # ------------------------------------------------------------------
     def scm_power(self) -> pd.DataFrame:
         wide, pre, post, controls = self._wide_split()
         treated_pre = wide.loc[pre, self.treatment_locations].sum(axis=1).values
@@ -92,6 +93,5 @@ class PowerAnalysis:
     # ------------------------------------------------------------------
     def summary(self) -> pd.DataFrame:
         f = self.frequentist_power().assign(method="frequentist")
-        b = self.bayesian_power()
         s = self.scm_power()
-        return pd.concat([f, b, s], ignore_index=True)
+        return pd.concat([f, s], ignore_index=True)
