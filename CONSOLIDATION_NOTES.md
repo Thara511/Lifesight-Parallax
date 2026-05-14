@@ -50,6 +50,11 @@ dict carries `_html_bytes`, `_csv_bytes`, and `eda` keys. Smoke tests pass
    wired (`download_report` / `download_json` / `download_csv`), end-to-end
    tested on a synthetic panel, and the three action buttons restored on
    `result.html`.
+1a. ~~Colab notebook of Parallax.~~ ✓ Added `examples/Parallax_Colab.ipynb` —
+   widget-driven port of the Flask UI (upload/sample → column map → market
+   picker → run → plot + downloads). Smoke-tested on the synthetic blackout
+   (median lift 9.67 % vs truth 10 %). README has a "Run in Google Colab"
+   subsection linking to it.
 2. **Branch split decision.** `fix/logic-cleanup` currently carries Phase 1
    (logic fixes) + Phase 2 (market design) + EDA + conformal UI. Consider
    splitting into separate PRs for cleanliness, or ship as one.
