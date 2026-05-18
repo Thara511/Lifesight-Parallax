@@ -24,8 +24,8 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from lifex import ExperimentConfig, GeoData, LifeXExperiment
-from lifex.datasets.sample_data import load_synthetic_blackout
+from parallax import ExperimentConfig, GeoData, ParallaxExperiment as LifeXExperiment
+from parallax.datasets.sample_data import load_synthetic_blackout
 
 # Silence library warnings — we'll surface real failures explicitly
 warnings.filterwarnings("ignore")
@@ -54,7 +54,7 @@ class RunResult:
 
 
 def run_once(df: pd.DataFrame, treated: list[str], augment: str) -> float | None:
-    """Fit LifeX with only SCM enabled and return the SCM aggregate lift."""
+    """Fit Parallax with only SCM enabled and return the SCM aggregate lift."""
     data = GeoData(df=df, location_col="location", time_col="time", y_col="Y")
     cfg = ExperimentConfig(
         treatment_locations=treated,

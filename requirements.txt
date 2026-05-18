@@ -1,4 +1,4 @@
-# LifeX core dependencies
+# Parallax core dependencies
 numpy>=1.24
 pandas>=2.0
 scipy>=1.11
@@ -7,16 +7,12 @@ scikit-learn>=1.3
 matplotlib>=3.7
 tqdm>=4.65
 jinja2>=3.1
-
-# Web UI (Parallax)
-flask>=3.0
 quadprog>=0.1.11
-gunicorn>=22.0
 
-# Optional: BSTS backend (install with `pip install lifex[bsts]`)
+# Optional: BSTS backend (install with `pip install parallax[bsts]`)
 # tfcausalimpact>=0.0.14
 
-# Optional: Bayesian backend (install with `pip install lifex[bayesian]`)
+# Optional: Bayesian backend (install with `pip install parallax[bayesian]`)
 # pymc>=5.10
 # arviz>=0.17
 # causalpy>=0.4

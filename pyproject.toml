@@ -3,13 +3,13 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "lifex"
+name = "parallax"
 version = "0.1.0"
-description = "Triangulated Geo-Experiment Causal Inference — SCM + BSTS + DiD ensembling"
+description = "Parallax — Triangulated Geo-Experiment Causal Inference — SCM + BSTS + DiD ensembling"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "Apache-2.0" }
-authors = [{ name = "LifeX Contributors" }]
+authors = [{ name = "Parallax Contributors" }]
 keywords = ["causal-inference", "geo-experiment", "synthetic-control", "bsts", "did", "incrementality", "marketing-mix"]
 classifiers = [
     "Programming Language :: Python :: 3",
@@ -36,8 +36,7 @@ dependencies = [
 bsts = ["tfcausalimpact>=0.0.14"]
 bayesian = ["pymc>=5.10", "arviz>=0.17", "causalpy>=0.4"]
 plotly = ["plotly>=5.15"]
-web = ["flask>=3.0"]
-all = ["lifex[bsts,bayesian,plotly,web]"]
+all = ["parallax[bsts,bayesian,plotly]"]
 dev = ["pytest>=7.0", "pytest-cov", "ruff", "mypy", "build", "twine"]
 
 [project.urls]
@@ -47,8 +46,8 @@ Issues = "https://github.com/Lifesight-Software-Pvt-Ltd/lifex/issues"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["lifex*"]
+include = ["parallax*"]
 exclude = ["tests*", "examples*", "docs*", "GeoLift*", "CausalPy*", "tfcausalimpact*"]
 
 [tool.setuptools.package-data]
-lifex = ["datasets/*.csv", "reporting/templates/*.html"]
+parallax = ["datasets/*.csv", "reporting/templates/*.html"]

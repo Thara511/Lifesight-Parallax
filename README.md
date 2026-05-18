@@ -1,143 +1,108 @@
-# LifeX — Triangulated Geo-Experiment Causal Inference
-
-> The library ships with a small web app called **Parallax** (in `web/`).
-> If you just want to run an experiment without writing Python, jump to
-> [Run Parallax locally](#run-parallax-locally).
-
+# Parallax — Geo-Experiment Causal Inference
 
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-yellow.svg)](https://opensource.org/licenses/Apache-2.0)
 
-**LifeX** is a pure-Python library that runs three independent geo-experiment
-causal inference methods — **Synthetic Control (SCM)**, **Bayesian Structural
-Time Series (BSTS / CausalImpact)**, and **Difference-in-Differences (DiD)** —
-on the same blackout / lift test, then **ensembles** the results into a single
-incrementality report with concordance diagnostics and incrementality-adjusted
-profitability metrics (IA-ROAS, IA LTV:CAC).
+**Parallax** is a pure-Python library for triangulated geo-experiment causal inference.
+It runs three independent methods — **Synthetic Control (SCM)**, **Bayesian Structural Time Series (BSTS)**, and **Difference-in-Differences (DiD)** — on the same blackout / lift test, then ensembles the results into a single incrementality report.
 
-It is the open-source companion to the methodology described in
-*“From Attribution to Causality in Digital Advertising — Blackout Experiments
-and Incrementality-Adjusted Profitability at Dropbox”* (Chivukula, Jin & Zhan,
-IEEE Access, 2025).
-
-> **Why triangulate?** Any single estimator can be wrong for boring reasons —
-> a bad donor pool, a violated parallel-trends assumption, a misspecified state
-> component. When SCM, BSTS, and DiD all agree on sign and magnitude, you can
-> trust the lift; when they disagree, you have a reason to dig deeper. LifeX
-> bakes that discipline into the workflow.
+> **Why triangulate?** Any single estimator can be wrong — a bad donor pool, a violated parallel-trends assumption, a misspecified state component. When SCM, BSTS, and DiD all agree, you can trust the lift. When they disagree, you have a reason to dig deeper.
 
 ---
 
-## Install
+## Quickstart — Parallax Notebook (recommended)
+
+The fastest path is `examples/Parallax_Colab.ipynb` — a two-phase interactive notebook that walks from raw data to experiment results without writing Python.
+
+### Phase 1 — Pre-experiment planning
+
+| Step | What happens |
+|---|---|
+| **1. Upload data** | CSV with geo × time × KPI. Accepts daily or weekly cadence. |
+| **2. Map columns** | Pick which column is geo, time, and your KPI. |
+| **3. Market selection** | Parallax sweeps all combinations of k=1…max markets, ranks by out-of-sample R² (CV-based, seasonal-weighted). Flags bias, MASE > 1, and parallel-trends violations. Shows best group per k — starting from the fewest markets. |
+| **4. Confirm markets** | Pick a ranked group from the dropdown. Pre-fills the design step. |
+
+**Market selection widgets:**
+
+| Widget | What it controls |
+|---|---|
+| Test duration (weeks) | How many post-treatment periods the experiment runs |
+| Max test markets | Upper bound on k — sweeps k=1,2,…,max |
+| Max market share | Rejects any treatment group whose sales exceed this fraction of total panel sales (prevents underdetermined SCM) |
+| Target lift (MDE) | Minimum detectable effect you need |
+| Min acceptable power | Power floor — only groups above this are shown in the powered table |
+| Significance level (α) | Two-sided alpha for power + MDE |
+
+### Phase 2 — Post-experiment analysis
+
+| Step | What happens |
+|---|---|
+| **5. Configure results** | Set spend, LTV multiplier, SCM knobs (lookback window, alpha). |
+| **6. Run triangulation** | SCM + BSTS + DiD run in parallel on your primary KPI. DiD reruns on each secondary KPI. |
+| **7. Read results** | Headline ensemble lift, concordance diagnostics (sign agreement, CI overlap), IA-ROAS, IA LTV:CAC. |
+| **8. Export** | Download HTML report, JSON dump, or CSV of estimates. |
+
+### Run the notebook locally
 
 ```bash
-# from source (until first PyPI release)
+git clone https://github.com/Lifesight-Software-Pvt-Ltd/lifex.git
+cd lifex
 pip install -e .
+jupyter lab examples/Parallax_Colab.ipynb
+```
 
-# with the BSTS posterior backend (TensorFlow Probability)
+JupyterLab opens with the notebook at `http://localhost:8888`. Run cells top to bottom — **skip the install cell** (already installed). The auto-cadence detection will aggregate daily data to weekly before market selection.
+
+### Run in Google Colab (no install)
+
+Upload `examples/Parallax_Colab.ipynb` to [colab.research.google.com](https://colab.research.google.com), run the install cell, and step through phases 1 and 2 interactively.
+
+---
+
+## Install (library API)
+
+```bash
+pip install -e .
+# with BSTS backend (TensorFlow Probability)
 pip install -e .[bsts]
-
-# everything (BSTS + Bayesian SCM via PyMC + plotly)
+# everything
 pip install -e .[all]
 ```
 
-LifeX is **pure Python** — no R, no rpy2. The only optional heavyweight
+Parallax is **pure Python** — no R, no rpy2. The only optional heavyweight
 dependency is `tfcausalimpact`; if it is not installed, BSTS gracefully falls
 back to a Bayesian-Ridge counterfactual so the orchestrator still produces a
 posterior-style estimate.
 
 ---
 
-## Run Parallax locally
-
-**Parallax** is the Flask web UI for LifeX — upload a CSV, map columns,
-define test markets, get triangulated lift. It's stateless: nothing is
-persisted to disk, so you can start it on any laptop in 30 seconds.
-
-```bash
-# 1. Clone + install
-git clone https://github.com/Lifesight-Software-Pvt-Ltd/lifex.git
-cd lifex
-pip install -e . && pip install -r requirements.txt
-
-# 2. Start the app
-cd web && python app.py
-
-# 3. Open http://localhost:5050 in your browser
-```
-
-That's it. Use `Ctrl+C` to stop. The app runs on Flask's dev server with
-auto-reload, so edits to templates / Python show up on refresh.
-
-### Run on another machine on your network
-
-Pass a `0.0.0.0` host so others on your LAN can hit it:
-
-```bash
-cd web && FLASK_RUN_HOST=0.0.0.0 FLASK_RUN_PORT=5050 flask --app app run
-# or directly:
-cd web && python -c "from app import app; app.run(host='0.0.0.0', port=5050)"
-```
-
-Then your teammates open `http://<your-machine-ip>:5050`.
-
-### Run in Google Colab (no install)
-
-Prefer a notebook over the Flask UI? `examples/Parallax_Colab.ipynb` is the
-Parallax workflow rebuilt with `ipywidgets` — same triangulation under the
-hood, click-through cells instead of HTML forms. Upload the `.ipynb` to
-[colab.research.google.com](https://colab.research.google.com) (or
-`File → Upload notebook`), run the install cell, and step through:
-
-1. Pick sample data or upload a CSV
-2. Map geo / time / KPI columns
-3. Select treatment markets + window
-4. Set spend / LTV / SCM knobs
-5. Run → summary + plot + downloadable HTML / JSON / CSV
-
-Smoke-tested end-to-end on the bundled synthetic blackout — median lift 9.67 %
-vs injected truth 10 %. See the notebook header for the `SMOKE_TEST` flag if
-you want to drive it from `nbconvert --execute`.
-
-### Production-style local run (gunicorn)
-
-```bash
-cd web && gunicorn app:app --bind 0.0.0.0:5050 --workers 1 --threads 4 --timeout 600
-```
-
-Tougher under load than the dev server (no auto-reload). `--workers 1` is
-intentional — the in-memory `JOBS` dict isn't shared across workers.
-
----
-
-## 60-second example
+## 60-second Python example
 
 ```python
-import lifex
-from lifex.datasets.sample_data import load_synthetic_blackout
+import parallax
+from parallax.datasets.sample_data import load_synthetic_blackout
 
 # 40 cities × 120 days, +10% lift injected into 3 treatment cities from day 90.
 df = load_synthetic_blackout(true_lift=0.10, treatment_period=90)
 
-data = lifex.GeoData(
+data = parallax.GeoData(
     df=df,
     location_col="location",
     time_col="time",
     y_col="Y",
-    secondary_y_cols=["Y_secondary_trials", "Y_secondary_signups"],
 )
 
-config = lifex.ExperimentConfig(
+config = parallax.ExperimentConfig(
     treatment_locations=["city_00", "city_01", "city_02"],
     treatment_start_time=90,
     treatment_end_time=119,
     primary_kpi="Y",
-    secondary_kpis=["Y_secondary_trials", "Y_secondary_signups"],
     spend=250_000,
     ltv_multiplier=2.5,
 )
 
-results = lifex.LifeXExperiment(data, config).run()
+results = parallax.ParallaxExperiment(data, config).run()
 print(results.summary())
 results.export("report.html")
 ```
@@ -164,19 +129,33 @@ ensemble is reported as the headline number.
 
 | Layer | Module | What it does |
 |---|---|---|
-| **Data** | `lifex.GeoData` | Long-format panel container with validation. |
-| **Config** | `lifex.ExperimentConfig` | Every knob (treatment markets, KPIs, alpha, spend, LTV…). |
-| **Pre-test** | `lifex.MarketSelector` | GeoLift-style search over (k, subset) of treatment markets, ranked by MDE + pre-period fit. |
-| | `lifex.PowerAnalysis` | Frequentist + SCM-based power curves. |
-| | `lifex.PrePeriodValidator` | Correlation, parallel-trends placebo, ADF + KPSS stationarity. |
-| **Estimators** | `lifex.SCMEstimator` | Augmented synthetic control (SLSQP weights + ridge augmentation + conformal placebo inference). |
-| | `lifex.BSTSEstimator` | CausalImpact wrapper (tfcausalimpact, with BayesianRidge fallback). |
-| | `lifex.DiDEstimator` | Two-way DiD with cluster-robust SE and block bootstrap. |
-| **Orchestration** | `lifex.LifeXExperiment` | Runs all three on the primary KPI and DiD on each secondary KPI. |
-| | `lifex.TriangulatedResult` | Average / median lift, concordance diagnostics, IA-ROAS, IA LTV:CAC. |
+| **Data** | `parallax.GeoData` | Long-format panel container with validation. |
+| **Config** | `parallax.ExperimentConfig` | Every knob (treatment markets, KPIs, alpha, spend, LTV…). |
+| **Pre-test** | `parallax.MarketSelector` | CV-based R² ranking (seasonal-weighted) with MASE gate, bias flag, and parallel-trends gate. |
+| | `parallax.PowerAnalysis` | Frequentist + SCM-based power curves. |
+| | `parallax.PrePeriodValidator` | Correlation, parallel-trends placebo, ADF + KPSS stationarity. |
+| **Estimators** | `parallax.SCMEstimator` | Augmented synthetic control (SLSQP weights + ridge augmentation + conformal placebo inference). |
+| | `parallax.BSTSEstimator` | CausalImpact wrapper (tfcausalimpact, with BayesianRidge fallback). |
+| | `parallax.DiDEstimator` | Two-way DiD with cluster-robust SE and block bootstrap. |
+| **Orchestration** | `parallax.ParallaxExperiment` | Runs all three estimators + secondary KPI DiD. |
+| | `parallax.TriangulatedResult` | Ensemble lift, concordance diagnostics, IA-ROAS, IA LTV:CAC. |
 | **Reporting** | `result.export("report.html")` | Self-contained HTML report (tables + embedded plots). |
-| | `result.export("results.json")` | Reproducible JSON dump of every estimate + config. |
-| | `result.plot()` | Matplotlib overview figure (forest, SCM CF, BSTS effect, DiD bars). |
+| | `result.export("results.json")` | Reproducible JSON dump. |
+| | `result.plot()` | Matplotlib overview figure. |
+
+---
+
+## Market selection methodology
+
+Parallax selects treatment markets using **time-series cross-validated R²**, not in-sample MAPE:
+
+- **Why R²?** CI width ∝ σ_residual / √T_post, and σ_residual² = (1−R²)×σ_treated². Higher R² → tighter CI → lower MDE.
+- **Why CV?** SCM minimises in-sample reconstruction error. Selecting markets by in-sample fit is circular. Rolling-origin CV fits on an earlier window and evaluates on a held-out window it never saw.
+- **Seasonal R²**: STL-decomposes the holdout series, computes R² on seasonal components. Combined metric = 0.5×seasonal_R² + 0.5×total_R². Falls back to total R² if holdout is too short.
+- **MASE gate**: if the SCM counterfactual is worse than a random-walk naive forecast (MASE > 1), the candidate is flagged.
+- **Bias flag**: systematic offset > 2% of treated mean on the holdout → flagged.
+- **Parallel-trends gate**: DiD test (model-free, independent of SCM) on the full pre-period. Low p-value → pre-trends already diverging → flagged.
+- **Ranking**: (flag count, market count, −R², MDE) — fewest markets with fewest flags and best fit wins.
 
 ---
 
@@ -206,44 +185,12 @@ For each **secondary KPI** (e.g. trial-starts, sign-ups), DiD is rerun on the
 
 ---
 
-## Reading the report
-
-The HTML report includes:
-
-1. **Headline KPIs** — average lift, median lift, IA-ROAS, IA LTV:CAC.
-2. **Triangulated estimates table** — one row per estimator, plus average and
-   median rows. Includes p-values, CIs, and pre-period MAPE.
-3. **Secondary KPI table** — DiD lift + CI + parallel-trends p-value per KPI.
-4. **Profitability table** — incremental revenue, spend, IA-ROAS, IA LTV:CAC.
-5. **Concordance diagnostics** — sign agreement, CI overlap, effect range,
-   coefficient of variation across estimators, all-significant flag.
-6. **Diagnostic plots** — forest plot of estimates, SCM observed-vs-CF,
-   BSTS pointwise effect, DiD pre/post bars.
-
-If `sign_agreement` is `True` *and* `ci_overlap` is `True`, the ensemble is the
-number you should defend. If either is `False`, the report itself is your
-warning that the experiment design or one of the assumptions is off — re-run
-`PrePeriodValidator` and inspect each estimator’s pre-period MAPE.
-
----
-
 ## Algorithmic notes
 
-* **SCM weights** are solved as a constrained QP (`scipy.optimize.minimize`,
-  SLSQP, simplex constraints). Ridge augmentation is fit with `sklearn.Ridge`
-  on pre-period residuals.
-* **Conformal inference** uses donor-placebo permutation: every donor is
-  pretended to be treated, the resulting placebo effects form the null
-  distribution, and the actual treatment effect is rank-tested.
-* **BSTS** wraps `tfcausalimpact` (`from causalimpact import CausalImpact`).
-  When unavailable, a `BayesianRidge` fallback fits the same control-panel
-  regression and reports a posterior mean ± std as an approximation, so the
-  orchestrator never breaks.
-* **DiD** is `Y ~ treat * post` via `statsmodels.formula.api.ols` with
-  `cov_type='cluster'` on the location id. CIs are the wider of analytical
-  and block-bootstrap intervals.
-
-The full design spec lives in [`docs/LifeX.md`](docs/LifeX.md).
+- **SCM weights** solved as constrained QP (SLSQP, simplex constraints). Ridge augmentation on pre-period residuals.
+- **Conformal inference**: donor-placebo permutation — every donor is pretended to be treated; actual effect rank-tested against null distribution.
+- **BSTS** wraps `tfcausalimpact`. When unavailable, `BayesianRidge` fallback so the orchestrator never breaks.
+- **DiD**: `Y ~ treat * post` via `statsmodels` with `cov_type='cluster'`. CIs are the wider of analytical and block-bootstrap intervals.
 
 ---
 
@@ -252,31 +199,21 @@ The full design spec lives in [`docs/LifeX.md`](docs/LifeX.md).
 Cloned alongside this project for algorithmic reference (not imported at
 runtime):
 
-* [`facebookincubator/GeoLift`](https://github.com/facebookincubator/GeoLift)
-  — Meta’s R package; SCM + market-selection algorithms ported to Python here.
-* [`pymc-labs/CausalPy`](https://github.com/pymc-labs/CausalPy)
-  — Bayesian SCM + DiD reference.
-* [`WillianFuks/tfcausalimpact`](https://github.com/WillianFuks/tfcausalimpact)
-  — TF-Probability backend used by `BSTSEstimator`.
+- [`facebookincubator/GeoLift`](https://github.com/facebookincubator/GeoLift) — Meta's R package; SCM + market-selection algorithms ported to Python here.
+- [`pymc-labs/CausalPy`](https://github.com/pymc-labs/CausalPy) — Bayesian SCM + DiD reference.
+- [`WillianFuks/tfcausalimpact`](https://github.com/WillianFuks/tfcausalimpact) — TF-Probability backend used by `BSTSEstimator`.
 
 ---
 
-## Status
-
-Phase 1 (deployable MVP) — covers the full triangulated pipeline end-to-end
-on the bundled synthetic dataset and the [`docs/LifeX.md`](docs/LifeX.md)
-spec. Phase 2 work (full augsynth port, multiple BSTS backends, A/A
-validation harness, Sphinx docs) is tracked in the spec.
-
 ## License
 
-Apache-2.0 © LifeX contributors.
+Apache-2.0 © Parallax contributors.
 
 ## Citation
 
 ```bibtex
-@misc{lifex2026,
-  title  = {LifeX: Triangulated Geo-Experiment Causal Inference},
+@misc{parallax2026,
+  title  = {Parallax: Triangulated Geo-Experiment Causal Inference},
   year   = {2026},
   url    = {https://github.com/Lifesight-Software-Pvt-Ltd/lifex}
 }

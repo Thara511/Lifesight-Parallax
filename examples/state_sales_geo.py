@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run LifeX on a billing-location sales CSV (aggregates zip → state × day).
+"""Run Parallax on a billing-location sales CSV (aggregates zip → state × day).
 
 Prerequisites (from repo root):
  pip install -e .
@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pandas as pd
 
-import lifex
+import parallax
 
 
 def load_balanced_state_day_panel(csv_path: Path) -> pd.DataFrame:
@@ -69,7 +69,7 @@ def main() -> None:
         "-o",
         "--output",
         type=Path,
-        default=Path("lifex_sales_report.html"),
+        default=Path("parallax_sales_report.html"),
         help="HTML report path",
     )
     parser.add_argument(
@@ -108,13 +108,13 @@ def main() -> None:
                 f"Example names: {states[:5]} …",
             )
 
-    data = lifex.GeoData(
+    data = parallax.GeoData(
         df=balanced,
         location_col="State",
         time_col="Day",
         y_col="Sales",
     )
-    config = lifex.ExperimentConfig(
+    config = parallax.ExperimentConfig(
         treatment_locations=args.treatments,
         treatment_start_time=args.start,
         treatment_end_time=args.end,
@@ -123,7 +123,7 @@ def main() -> None:
         ltv_multiplier=args.ltv_multiplier,
     )
 
-    results = lifex.LifeXExperiment(data, config).run()
+    results = parallax.LifeXExperiment(data, config).run()
     print(results.summary())
     results.export(str(args.output), format="html")
     if args.json is not None:
