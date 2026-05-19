@@ -7,18 +7,14 @@ dist/
 .venv/
 .env
 *.ipynb_checkpoints
+Untitled.ipynb
 .DS_Store
 
 # Internal design specs & skill files — not tracked
 docs/
 
 # Reference upstream repos (cloned alongside, not vendored). See patches/
-# for LifeX's source-level patches to these libraries.
+# for Parallax's source-level patches to these libraries.
 /CausalPy/
 /GeoLift/
 /tfcausalimpact/
-
-# Local Flask uploads, generated reports, and run history
-web/uploads/
-web/results/
-web/history.json
