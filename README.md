@@ -1,5 +1,7 @@
 # Parallax — Geo-Experiment Causal Inference
 
+[![Open Colab — Notebook](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Thara511/Lifesight-Parallax/blob/main/examples/Parallax_Colab.ipynb) **Notebook (widget UI)** &nbsp;·&nbsp; [![Open Colab — Walkthrough](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Thara511/Lifesight-Parallax/blob/main/examples/Parallax_Walkthrough.ipynb) **Walkthrough (code-first)**
+
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-yellow.svg)](https://opensource.org/licenses/Apache-2.0)
 
@@ -43,20 +45,20 @@ The fastest path is `examples/Parallax_Colab.ipynb` — a two-phase interactive 
 | **7. Read results** | Headline ensemble lift, concordance diagnostics (sign agreement, CI overlap), IA-ROAS, IA LTV:CAC. |
 | **8. Export** | Download HTML report, JSON dump, or CSV of estimates. |
 
+### Run in Google Colab (zero install — recommended)
+
+Click the **Open in Colab** badge at the top of this README, then *Runtime → Run all*. The first cell installs Parallax from GitHub; nothing else to do.
+
 ### Run the notebook locally
 
 ```bash
-git clone https://github.com/Lifesight-Software-Pvt-Ltd/lifex.git
-cd lifex
+git clone https://github.com/Thara511/Lifesight-Parallax.git
+cd Lifesight-Parallax
 pip install -e .
 jupyter lab examples/Parallax_Colab.ipynb
 ```
 
-JupyterLab opens with the notebook at `http://localhost:8888`. Run cells top to bottom — **skip the install cell** (already installed). The auto-cadence detection will aggregate daily data to weekly before market selection.
-
-### Run in Google Colab (no install)
-
-Upload `examples/Parallax_Colab.ipynb` to [colab.research.google.com](https://colab.research.google.com), run the install cell, and step through phases 1 and 2 interactively.
+JupyterLab opens at `http://localhost:8888`. Run cells top to bottom — the install cell is a no-op when Parallax is already importable.
 
 ---
 
@@ -215,6 +217,6 @@ Apache-2.0 © Parallax contributors.
 @misc{parallax2026,
   title  = {Parallax: Triangulated Geo-Experiment Causal Inference},
   year   = {2026},
-  url    = {https://github.com/Lifesight-Software-Pvt-Ltd/lifex}
+  url    = {https://github.com/Thara511/Lifesight-Parallax}
 }
 ```

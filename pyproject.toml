@@ -41,9 +41,9 @@ all = ["parallax[bsts,bayesian,plotly]"]
 dev = ["pytest>=7.0", "pytest-cov", "ruff", "mypy", "build", "twine"]
 
 [project.urls]
-Homepage = "https://github.com/Lifesight-Software-Pvt-Ltd/lifex"
-Documentation = "https://github.com/Lifesight-Software-Pvt-Ltd/lifex"
-Issues = "https://github.com/Lifesight-Software-Pvt-Ltd/lifex/issues"
+Homepage = "https://github.com/Thara511/Lifesight-Parallax"
+Documentation = "https://github.com/Thara511/Lifesight-Parallax"
+Issues = "https://github.com/Thara511/Lifesight-Parallax/issues"
 
 [tool.setuptools.packages.find]
 where = ["."]
