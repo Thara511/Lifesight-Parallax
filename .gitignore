@@ -13,6 +13,9 @@ Untitled.ipynb
 # Internal design specs & skill files — not tracked
 docs/
 
+# Generated run artefacts (plots, CSVs, JSON, HTML reports)
+output/
+
 # Reference upstream repos (cloned alongside, not vendored). See patches/
 # for Parallax's source-level patches to these libraries.
 /CausalPy/
