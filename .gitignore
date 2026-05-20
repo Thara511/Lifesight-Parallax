@@ -21,3 +21,7 @@ output/
 /CausalPy/
 /GeoLift/
 /tfcausalimpact/
+
+# Private deliverables (local only)
+METHODOLOGY.md
+METHODOLOGY.pdf
