@@ -68,9 +68,47 @@ class MarketCandidate:
     abs_lift_in_zero: float = float("nan")
     rank: int = 0
 
+    # ── Sweep / ranking annotations (set by MarketSelector) ──────────────
+    duration: int = 0                  # treatment_periods this was scored at
+    target: float = float("nan")       # target effect size scored at
+    cost: float = float("nan")         # market_share * duration (investment proxy)
+    mde_cleared: float = float("nan")  # tightest selected MDE bar it clears
+    is_trustworthy: bool = False       # MASE/BIAS-clean AND r2_combined >= min_r2
+    is_adequate: bool = False          # clears an MDE bar AND power >= min_power
+
     # ── Legacy (backward compat with web app) ────────────────────────────
     pre_period_mape: float = float("nan")
     pre_period_correlation: float = float("nan")
+
+    @property
+    def flags_str(self) -> str:
+        """`MASE+BIAS+PT` style summary, or `clean` if none fired."""
+        s = "+".join(
+            n for n, b in (("MASE", self.mase_flag),
+                           ("BIAS", self.bias_flag),
+                           ("PT", self.parallel_trends_flag)) if b
+        )
+        return s or "clean"
+
+    @property
+    def rank_tuple(self) -> tuple:
+        """Lexicographic ranking key (all-ascending, smaller = better):
+
+        trustworthy -> adequate -> cheapest (cost) -> highest R2
+        -> lowest MDE -> no PT flag -> fewest markets.
+        """
+        cost = self.cost if np.isfinite(self.cost) else float("inf")
+        r2s = -self.r2_combined if np.isfinite(self.r2_combined) else float("inf")
+        mde = self.mde if (np.isfinite(self.mde) and self.mde > 0) else float("inf")
+        return (
+            0 if self.is_trustworthy else 1,
+            0 if self.is_adequate else 1,
+            cost,
+            r2s,
+            mde,
+            1 if self.parallel_trends_flag else 0,
+            len(self.treatment_locations),
+        )
 
 
 @dataclass
@@ -81,6 +119,65 @@ class MarketSelectionResult:
     power_curves: dict[str, pd.DataFrame] = field(default_factory=dict)
     best_candidate: Optional[MarketCandidate] = None
     metadata: dict = field(default_factory=dict)
+
+
+@dataclass
+class MarketSweepResult:
+    """Combined, lexicographically-ranked candidates across a duration x
+    target sweep. This is what callers render / pick from.
+    """
+    ranked: list[MarketCandidate]
+    metadata: dict = field(default_factory=dict)
+
+    @property
+    def considered(self) -> list[MarketCandidate]:
+        """Candidates that are both trustworthy and adequately powered."""
+        return [c for c in self.ranked if c.is_trustworthy and c.is_adequate]
+
+    def to_dataframe(self) -> pd.DataFrame:
+        """Display table: Rank index + the columns the notebook renders."""
+        rows = []
+        for c in self.ranked:
+            mde_ok = np.isfinite(c.mde) and c.mde > 0
+            rows.append({
+                "Dur(wk)": c.duration,
+                "Target": f"{c.target:.0%}" if np.isfinite(c.target) else "—",
+                "Markets": ", ".join(c.treatment_locations),
+                "k": len(c.treatment_locations),
+                "MDE": f"{c.mde*100:.0f}%" if mde_ok else "—",
+                "MDE≤": (f"{c.mde_cleared*100:.0f}%"
+                         if np.isfinite(c.mde_cleared) else "—"),
+                "Power": f"{c.power_at_target*100:.0f}%",
+                "R2": (round(c.r2_combined, 3)
+                       if np.isfinite(c.r2_combined) else float("nan")),
+                "Share": f"{c.market_share*100:.1f}%",
+                "Flags": c.flags_str,
+                "OK?": "✅" if (c.is_trustworthy and c.is_adequate) else "⚠",
+            })
+        df = pd.DataFrame(rows)
+        if not df.empty:
+            df.index = range(1, len(df) + 1)
+            df.index.name = "Rank"
+        return df
+
+    def dropdown_options(self) -> list[tuple]:
+        """[(label, (geo, ...)), ...] deduped by market set, in rank order."""
+        seen: set = set()
+        opts: list[tuple] = []
+        for c in self.ranked:
+            key = tuple(c.treatment_locations)
+            if key in seen:
+                continue
+            seen.add(key)
+            warn = "⚠ " if (c.mase_flag or c.bias_flag
+                            or c.parallel_trends_flag) else ""
+            r2 = c.r2_combined if np.isfinite(c.r2_combined) else float("nan")
+            mde = f"{c.mde*100:.0f}%" if (np.isfinite(c.mde) and c.mde > 0) else "—"
+            lbl = (f"{warn}{c.duration}wk @ {c.target:.0%}  "
+                   f"k={len(c.treatment_locations)}: {', '.join(key)}  "
+                   f"[MDE={mde} Pow={c.power_at_target*100:.0f}% R2={r2:.2f}]")
+            opts.append((lbl, key))
+        return opts
 
 
 class MarketSelector:
@@ -116,6 +213,10 @@ class MarketSelector:
         parallel_trends_p_threshold: float = 0.10,
         # Market share constraint
         max_market_share: float = 0.50,
+        # Ranking policy (trustworthiness + adequacy gates)
+        min_r2: float = 0.50,
+        min_power: float = 0.80,
+        mde_bars: tuple = (0.10,),
     ):
         self.data = data
         self.treatment_periods = treatment_periods
@@ -134,6 +235,9 @@ class MarketSelector:
         self.bias_flag_threshold = bias_flag_threshold
         self.parallel_trends_p_threshold = parallel_trends_p_threshold
         self.max_market_share = float(np.clip(max_market_share, 0.01, 0.99))
+        self.min_r2 = float(min_r2)
+        self.min_power = float(min_power)
+        self.mde_bars = tuple(sorted(mde_bars)) if mde_bars else (0.10,)
 
     # ------------------------------------------------------------------
     def _make_cv_folds(self, all_times: list) -> list[tuple]:
@@ -442,6 +546,20 @@ class MarketSelector:
                     if np.isfinite(pt_p) else False
                 )
 
+                mde_ok = np.isfinite(mde) and mde > 0
+                _cleared = [b for b in self.mde_bars if mde_ok and mde <= b]
+                mde_cleared = min(_cleared) if _cleared else float("nan")
+                r2c = cv["r2_combined"]
+                is_trustworthy = (
+                    not cv["mase_flag"] and not cv["bias_flag"]
+                    and np.isfinite(r2c) and r2c >= self.min_r2
+                )
+                is_adequate = (
+                    bool(_cleared) and power_at_target >= self.min_power
+                )
+                cost = (market_share * self.treatment_periods
+                        if np.isfinite(market_share) else float("nan"))
+
                 candidates.append(MarketCandidate(
                     treatment_locations=trt,
                     control_locations=ctrl,
@@ -459,30 +577,24 @@ class MarketSelector:
                     investment_needed=investment,
                     market_share=market_share,
                     abs_lift_in_zero=abs_lift_zero,
+                    duration=self.treatment_periods,
+                    target=self.target_effect,
+                    cost=cost,
+                    mde_cleared=mde_cleared,
+                    is_trustworthy=is_trustworthy,
+                    is_adequate=is_adequate,
                     pre_period_mape=cv["legacy_mape"],
                     pre_period_correlation=cv["legacy_corr"],
                 ))
                 power_curves["+".join(trt)] = curve
 
-        # Ranking — GeoLift-style: pick the group with the *smallest detectable
-        # effect* first, with quality gates as tiebreakers.
-        #   1. flag count (clean candidates above flagged ones)
-        #   2. MDE ascending (smaller = better experiment).  Non-finite MDE or
-        #      MDE ≤ 0 are artifacts (zero variance in holdout residuals); push
-        #      them to the bottom by treating them as +∞.
-        #   3. R² descending (better out-of-sample fit as tiebreaker)
-        #   4. abs_lift_in_zero ascending (less spurious effect at zero injection)
-        # NB: the number of treatment markets (k) is intentionally NOT in the
-        # ranking — each k is evaluated as a separate group, and choosing the
-        # smallest k is the user's business decision, not a statistical one.
-        def _rank_key(c: MarketCandidate) -> tuple:
-            flags = int(c.mase_flag) + int(c.bias_flag) + int(c.parallel_trends_flag)
-            mde   = c.mde if (np.isfinite(c.mde) and c.mde > 0) else float("inf")
-            r2    = c.r2_combined if np.isfinite(c.r2_combined) else -float("inf")
-            ali   = c.abs_lift_in_zero if np.isfinite(c.abs_lift_in_zero) else float("inf")
-            return (flags, mde, -r2, ali)
-
-        candidates.sort(key=_rank_key)
+        # Ranking — lexicographic policy (see MarketCandidate.rank_tuple):
+        # trustworthy (MASE/BIAS-clean AND R2 >= min_r2) first, then
+        # adequately powered (clears an MDE bar AND power >= min_power),
+        # then cheapest (market_share x duration — the investment a test
+        # needs), then highest R2, lowest MDE, no PT flag, fewest markets.
+        # Python's sort is stable, so ties keep generation order.
+        candidates.sort(key=lambda c: c.rank_tuple)
         for i, c in enumerate(candidates):
             c.rank = i + 1
 
@@ -509,3 +621,131 @@ class MarketSelector:
                 "max_market_share":   self.max_market_share,
             },
         )
+
+    # ------------------------------------------------------------------
+    @classmethod
+    def sweep(
+        cls,
+        data: GeoData,
+        *,
+        durations: list,
+        targets: list,
+        k_range: list,
+        alpha: float = 0.10,
+        max_market_share: float = 0.50,
+        min_r2: float = 0.50,
+        min_power: float = 0.80,
+        mde_bars: tuple = (0.10,),
+        seasonal_period: int = 7,
+        seasonal_weight: float = 0.5,
+        n_cv_folds: int = 3,
+        max_combinations_per_k: int = 30,
+        lookback_window: int = 3,
+        top_per_combo: int = 25,
+        progress=None,
+    ) -> MarketSweepResult:
+        """Run selection across every (duration, target) combo and return
+        one combined, lexicographically-ranked :class:`MarketSweepResult`.
+
+        ``progress(i, n, duration, target, n_candidates)`` — if given — is
+        called after each combo so callers can show live feedback
+        (``n_candidates`` is ``-1`` if that combo raised).
+        """
+        combos = [(int(d), float(t)) for d in durations for t in targets]
+        n = len(combos)
+        pool: list = []
+        for i, (dur, tgt) in enumerate(combos, 1):
+            try:
+                res = cls(
+                    data=data,
+                    treatment_periods=dur,
+                    n_test_markets=list(k_range),
+                    target_effect_size=tgt,
+                    alpha=alpha,
+                    n_cv_folds=n_cv_folds,
+                    seasonal_period=seasonal_period,
+                    seasonal_weight=seasonal_weight,
+                    max_combinations_per_k=max_combinations_per_k,
+                    lookback_window=lookback_window,
+                    max_market_share=max_market_share,
+                    min_r2=min_r2,
+                    min_power=min_power,
+                    mde_bars=mde_bars,
+                ).run()
+            except Exception:
+                if progress is not None:
+                    progress(i, n, dur, tgt, -1)
+                continue
+            pool.extend(res.ranked_candidates[:top_per_combo])
+            if progress is not None:
+                progress(i, n, dur, tgt, len(res.ranked_candidates))
+
+        pool.sort(key=lambda c: c.rank_tuple)
+        for idx, c in enumerate(pool, 1):
+            c.rank = idx
+        return MarketSweepResult(
+            ranked=pool,
+            metadata={
+                "n_combos": n,
+                "durations": list(durations),
+                "targets": list(targets),
+                "k_range": list(k_range),
+                "min_r2": min_r2,
+                "min_power": min_power,
+                "mde_bars": list(mde_bars),
+                "alpha": alpha,
+                "max_market_share": max_market_share,
+                "n_candidates": len(pool),
+            },
+        )
+
+
+def market_selection(
+    data: GeoData,
+    *,
+    durations: list,
+    targets: list,
+    k_range: list,
+    alpha: float = 0.10,
+    max_market_share: float = 0.50,
+    min_r2: float = 0.50,
+    min_power: float = 0.80,
+    mde_bars: tuple = (0.10,),
+    seasonal_period: int = 7,
+    seasonal_weight: float = 0.5,
+    n_cv_folds: int = 3,
+    max_combinations_per_k: int = 30,
+    lookback_window: int = 3,
+    top_per_combo: int = 25,
+    progress=None,
+) -> MarketSweepResult:
+    """Canonical market-selection entry point.
+
+    One call sweeps every (duration, target, k), gates each candidate on
+    trustworthiness (MASE/BIAS-clean AND R² ≥ ``min_r2``) and adequacy
+    (clears an MDE bar AND power ≥ ``min_power``), and returns the
+    combined, lexicographically-ranked :class:`MarketSweepResult` with
+    cheapest viable design (Share × Duration) at the top.
+
+    Thin wrapper over :meth:`MarketSelector.sweep` — preferred over
+    instantiating ``MarketSelector`` directly when you just want the
+    ranked table.
+    """
+    return MarketSelector.sweep(
+        data=data,
+        durations=durations,
+        targets=targets,
+        k_range=k_range,
+        alpha=alpha,
+        max_market_share=max_market_share,
+        min_r2=min_r2,
+        min_power=min_power,
+        mde_bars=mde_bars,
+        seasonal_period=seasonal_period,
+        seasonal_weight=seasonal_weight,
+        n_cv_folds=n_cv_folds,
+        max_combinations_per_k=max_combinations_per_k,
+        lookback_window=lookback_window,
+        top_per_combo=top_per_combo,
+        progress=progress,
+    )
