@@ -22,18 +22,20 @@ The fastest path is `examples/Parallax_Colab.ipynb` — a two-phase interactive 
 |---|---|
 | **1. Upload data** | CSV with geo × time × KPI. Accepts daily or weekly cadence. |
 | **2. Map columns** | Pick which column is geo, time, and your KPI. |
-| **3. Market selection** | Parallax sweeps all combinations of k=1…max markets, ranks by out-of-sample R² (CV-based, seasonal-weighted). Flags bias, MASE > 1, and parallel-trends violations. Shows best group per k — starting from the fewest markets. |
+| **3. Market selection** | Parallax sweeps every (duration × target × k) combination, applies the **trustworthiness gate** (MASE, BIAS, out-of-sample R² ≥ floor) and the **adequacy gate** (clears an MDE bar + meets the power floor), then ranks lexicographically: trustworthy & adequate first, ordered by cheapest investment (share × duration), then highest R² and lowest MDE. ✅ = both gates passed. |
 | **4. Confirm markets** | Pick a ranked group from the dropdown. Pre-fills the design step. |
 
 **Market selection widgets:**
 
 | Widget | What it controls |
 |---|---|
-| Test duration (weeks) | How many post-treatment periods the experiment runs |
-| Max test markets | Upper bound on k — sweeps k=1,2,…,max |
+| Max duration (weeks) | Upper bound on test length — sweeps 2, 4, …, Max |
+| Max test markets | Upper bound on k — sweeps k = 1, 2, …, Max |
 | Max market share | Rejects any treatment group whose sales exceed this fraction of total panel sales (prevents underdetermined SCM) |
-| Target lift (MDE) | Minimum detectable effect you need |
-| Min acceptable power | Power floor — only groups above this are shown in the powered table |
+| Target lifts | The lift size(s) Power is computed at — multi-select to sweep several |
+| Max MDE bars (≤) | Multi-select pass-thresholds; tightest cleared bar populates the **MDE≤** column |
+| Min acceptable power | Power floor — half of the **adequacy** gate (the other half is "clears an MDE bar") |
+| **Min counterfactual R²** | R² floor — joins MASE/BIAS in the **trustworthiness** gate. Default 0.5. Lower it for noisy panels; raise toward 0.8 (the library's "inadequate fit" line) to be strict |
 | Significance level (α) | Two-sided alpha for power + MDE |
 
 ### Phase 2 — Post-experiment analysis
@@ -156,8 +158,13 @@ Parallax selects treatment markets using **time-series cross-validated R²**, no
 - **Seasonal R²**: STL-decomposes the holdout series, computes R² on seasonal components. Combined metric = 0.5×seasonal_R² + 0.5×total_R². Falls back to total R² if holdout is too short.
 - **MASE gate**: if the SCM counterfactual is worse than a random-walk naive forecast (MASE > 1), the candidate is flagged.
 - **Bias flag**: systematic offset > 2% of treated mean on the holdout → flagged.
-- **Parallel-trends gate**: DiD test (model-free, independent of SCM) on the full pre-period. Low p-value → pre-trends already diverging → flagged.
-- **Ranking**: (flag count, market count, −R², MDE) — fewest markets with fewest flags and best fit wins.
+- **R² floor**: out-of-sample R² must be ≥ `min_r2` (default 0.5) for a candidate to count as trustworthy. Catches negative-R² counterfactuals (worse than predicting the mean) that the MASE gate misses on tiny markets where holdout MASE goes NaN.
+- **Parallel-trends gate**: DiD test (model-free, independent of SCM) on the full pre-period. Low p-value → pre-trends already diverging → soft flag (tiebreak only, doesn't block ✅).
+- **Ranking** (lexicographic — see `MarketCandidate.rank_tuple`):
+  1. **trustworthy** — MASE-clean AND BIAS-clean AND R² ≥ floor
+  2. **adequate** — clears your Max-MDE bar AND power ≥ floor
+  3. **cheapest** — `market_share × treatment_periods` (the investment a test needs)
+  4. **tiebreak** — highest R² → lowest MDE → no PT flag → fewest markets
 
 ---
 
