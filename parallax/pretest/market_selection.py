@@ -698,3 +698,54 @@ class MarketSelector:
                 "n_candidates": len(pool),
             },
         )
+
+
+def market_selection(
+    data: GeoData,
+    *,
+    durations: list,
+    targets: list,
+    k_range: list,
+    alpha: float = 0.10,
+    max_market_share: float = 0.50,
+    min_r2: float = 0.50,
+    min_power: float = 0.80,
+    mde_bars: tuple = (0.10,),
+    seasonal_period: int = 7,
+    seasonal_weight: float = 0.5,
+    n_cv_folds: int = 3,
+    max_combinations_per_k: int = 30,
+    lookback_window: int = 3,
+    top_per_combo: int = 25,
+    progress=None,
+) -> MarketSweepResult:
+    """Canonical market-selection entry point.
+
+    One call sweeps every (duration, target, k), gates each candidate on
+    trustworthiness (MASE/BIAS-clean AND R² ≥ ``min_r2``) and adequacy
+    (clears an MDE bar AND power ≥ ``min_power``), and returns the
+    combined, lexicographically-ranked :class:`MarketSweepResult` with
+    cheapest viable design (Share × Duration) at the top.
+
+    Thin wrapper over :meth:`MarketSelector.sweep` — preferred over
+    instantiating ``MarketSelector`` directly when you just want the
+    ranked table.
+    """
+    return MarketSelector.sweep(
+        data=data,
+        durations=durations,
+        targets=targets,
+        k_range=k_range,
+        alpha=alpha,
+        max_market_share=max_market_share,
+        min_r2=min_r2,
+        min_power=min_power,
+        mde_bars=mde_bars,
+        seasonal_period=seasonal_period,
+        seasonal_weight=seasonal_weight,
+        n_cv_folds=n_cv_folds,
+        max_combinations_per_k=max_combinations_per_k,
+        lookback_window=lookback_window,
+        top_per_combo=top_per_combo,
+        progress=progress,
+    )

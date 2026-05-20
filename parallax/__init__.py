@@ -25,6 +25,7 @@ from parallax.pretest.market_selection import (
     MarketSelectionResult,
     MarketSweepResult,
     MarketCandidate,
+    market_selection,
 )
 from parallax.pretest.power_analysis import PowerAnalysis
 from parallax.pretest.data_validation import PrePeriodValidator
@@ -50,6 +51,7 @@ __all__ = [
     "MarketSelectionResult",
     "MarketSweepResult",
     "MarketCandidate",
+    "market_selection",
     "PowerAnalysis",
     "PrePeriodValidator",
     "compute_ia_roas",
