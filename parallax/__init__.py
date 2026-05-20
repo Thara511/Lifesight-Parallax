@@ -20,7 +20,12 @@ from parallax.estimators.scm_diagnostics import (
 )
 from parallax.orchestrator.experiment import ParallaxExperiment, LifeXExperiment
 from parallax.orchestrator.triangulation import TriangulatedResult
-from parallax.pretest.market_selection import MarketSelector, MarketSelectionResult, MarketCandidate
+from parallax.pretest.market_selection import (
+    MarketSelector,
+    MarketSelectionResult,
+    MarketSweepResult,
+    MarketCandidate,
+)
 from parallax.pretest.power_analysis import PowerAnalysis
 from parallax.pretest.data_validation import PrePeriodValidator
 from parallax.metrics.profitability import compute_ia_roas, compute_ia_ltv_cac
@@ -43,6 +48,7 @@ __all__ = [
     "HeteroResult",
     "MarketSelector",
     "MarketSelectionResult",
+    "MarketSweepResult",
     "MarketCandidate",
     "PowerAnalysis",
     "PrePeriodValidator",
